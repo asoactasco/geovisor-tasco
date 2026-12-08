@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: write              # necesario para guardar el archivo actualizado
+  pages: write                 # necesario para pedirle a GitHub que republique el sitio
 
 concurrency:
   group: actualizar-reportes
@@ -20,10 +21,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Descargar el repositorio
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Instalar Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
@@ -45,6 +46,7 @@ jobs:
           --fotos-dir mapa/data/fotos
 
       - name: Guardar cambios (solo si hubo)
+        id: guardar
         run: |
           mkdir -p mapa/data/fotos
           git config user.name "github-actions[bot]"
@@ -52,8 +54,20 @@ jobs:
           git add mapa/data/reportes_publicos.geojson mapa/data/fotos
           if git diff --cached --quiet; then
             echo "Sin cambios: no se guarda nada."
+            echo "cambio=false" >> "$GITHUB_OUTPUT"
           else
             git commit -m "Actualizar reportes públicos"
             git pull --rebase
             git push
+            echo "cambio=true" >> "$GITHUB_OUTPUT"
           fi
+
+      # Los cambios que guarda el robot no activan solos la publicación del sitio.
+      # Este paso se la pide a GitHub Pages para que el mapa muestre los datos nuevos.
+      - name: Republicar el sitio (solo si hubo cambios)
+        if: steps.guardar.outputs.cambio == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" \
+            || echo "AVISO: no se pudo pedir la publicación. Haga un cambio vacío (git commit --allow-empty) y súbalo."
