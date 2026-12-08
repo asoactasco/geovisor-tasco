@@ -66,6 +66,11 @@
   }
 
   /* ---------------- Fichas ---------------- */
+  /* Tamaño de las ventanas de información: se adaptan a la pantalla y, si son largas, se desplazan. */
+  function opcionesPopup() {
+    var w = window.innerWidth, h = window.innerHeight;
+    return { maxWidth: Math.max(200, Math.min(300, w - 90)), maxHeight: Math.round(h * (w <= 760 ? 0.38 : 0.6)), autoPanPaddingTopLeft: [20, 70], autoPanPaddingBottomRight: [20, 20] };
+  }
   function fila(dl, k, v) { if (v == null || v === "") return; dl.appendChild(el("dt", { text: k })); dl.appendChild(el("dd", { text: String(v) })); }
 
   function fichaReporte(p) {
@@ -134,7 +139,7 @@
           return e;
         },
         pointToLayer: function (f, ll) { return L.marker(ll, { icon: pin(def.icono || "📍", (def.estilo || {}).color) }); },
-        onEachFeature: function (f, l) { l.bindPopup(function () { return fichaGenerica(f.properties, def); }); }
+        onEachFeature: function (f, l) { l.bindPopup(function () { return fichaGenerica(f.properties, def); }, opcionesPopup()); }
       });
       s.listo = true; return s;
     });
@@ -181,7 +186,7 @@
         var p = f.properties || {}, c = catPorId[(p.tipos || [])[0]] || catPorId.otro;
         var ll = [f.geometry.coordinates[1], f.geometry.coordinates[0]];
         var m = L.marker(ll, { icon: pin(c.icono, c.color, p.ubicacion === "generalizada"), title: p.tipos_texto || "Denuncia", keyboard: true });
-        m.bindPopup(function () { return fichaReporte(p); });
+        m.bindPopup(function () { return fichaReporte(p); }, opcionesPopup());
         reportes.push({ p: p, marker: m, ll: ll });
         (p.tipos || []).forEach(function (t) { if (cuentas[t]) cuentas[t].n++; });
       });
@@ -273,7 +278,7 @@
         var primero = h[0];
         if (!map.hasLayer(primero.s.layer)) primero.s.layer.addTo(map);
         map.fitBounds(primero.l.getBounds(), { maxZoom: 15 });
-        primero.l.openPopup();
+        setTimeout(function () { primero.l.openPopup(); }, 450);   // después de que termine el movimiento del mapa
         partes.push(h.length + " título(s) minero(s)");
       }
       partes.push(n + " denuncia(s)");

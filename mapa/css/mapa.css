@@ -61,7 +61,7 @@ details.grupo .nota{font-size:.78rem;color:var(--suave);margin:0 11px 6px}
 .pin-usuario{width:16px;height:16px;border-radius:50%;background:#1d6fe5;border:3px solid #fff;box-shadow:0 0 0 2px #1d6fe5}
 
 /* Fichas */
-.leaflet-popup-content{max-width:290px}
+.leaflet-popup-content{margin:12px 14px}
 .ficha h3{margin:0 0 4px;font-family:var(--titulos);font-size:1.1rem;color:var(--ink)}
 .ficha .meta{color:var(--suave);font-size:.85rem;margin-bottom:6px}
 .ficha dl{margin:6px 0 0;display:grid;grid-template-columns:auto 1fr;gap:2px 8px;font-size:.88rem}
@@ -115,3 +115,11 @@ details.grupo .nota{font-size:.78rem;color:var(--suave);margin:0 11px 6px}
 .leyenda{display:flex;flex-wrap:wrap;gap:2px 12px;margin:0 0 4px 34px;font-size:.78rem;color:var(--suave)}
 .ley-item{display:inline-flex;align-items:center;gap:5px}
 .ley-item .muestra{width:12px;height:12px;border-radius:3px}
+
+@media (max-width:760px){
+  .leaflet-popup-content{font-size:13px;line-height:1.35;margin:10px 12px}
+  .ficha h3{font-size:1rem}
+  .ficha .meta{font-size:.78rem;margin-bottom:4px}
+  .ficha dl{font-size:.8rem;gap:1px 8px}
+  .ficha img.foto{max-height:140px;object-fit:cover}
+}
