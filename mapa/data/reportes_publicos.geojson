@@ -1,4 +1,66 @@
 {
  "type": "FeatureCollection",
- "features": []
+ "features": [
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -72.7414,
+     5.8816
+    ]
+   },
+   "properties": {
+    "id": "R-616c1e4fa6",
+    "ubicacion": "exacta",
+    "municipio": "Tasco",
+    "vereda": "Calle Arriba",
+    "tipos": [
+     "bocamina_sin_cierre_adecuado"
+    ],
+    "tipos_texto": "Bocamina sin cierre adecuado",
+    "fecha": "2026-03-12",
+    "descripcion": "Expediente OOCQ-[dato omitido]",
+    "titulo_asociado": "DEN-142",
+    "notificado": "Sí",
+    "entidades": [
+     "Agencia Nacional de Minería (ANM)",
+     "Corpoboyacá",
+     "Alcaldía municipal",
+     "Inspección de Policía",
+     "Personería municipal",
+     "Procuraduría General de la Nación"
+    ],
+    "fecha_notificacion": "2026-03-12",
+    "respuesta": "Se realizó visita técnica"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -72.7151,
+     5.8401
+    ]
+   },
+   "properties": {
+    "id": "R-22b944929a",
+    "ubicacion": "exacta",
+    "municipio": "Tasco",
+    "vereda": "Santa Bárbara/ Laguna del oro",
+    "tipos": [
+     "bocamina_sin_cierre_adecuado",
+     "tala_paramo_subparamo",
+     "escombreras",
+     "pto_desecho_minero"
+    ],
+    "tipos_texto": "Bocamina sin cierre adecuado, Tala o remoción de vegetación de páramo o subpáramo, Escombreras o botaderos, Punto de desechos de minería",
+    "fecha": "2026-04-09",
+    "descripcion": "Uno de los socavones abandonados por [dato omitido]",
+    "titulo_asociado": "HDH-151",
+    "notificado": "No"
+   }
+  }
+ ]
 }
