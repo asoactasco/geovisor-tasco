@@ -1,11 +1,78 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta charset="utf-8">
-  <meta http-equiv="refresh" content="0; url=mapa/mapa.html">
-  <title>Veeduría minera Tasco y Pisba</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASOACCTASCO · Plataforma Abierta y Comunitaria de Mapeo</title>
+<meta name="description" content="Plataforma abierta y comunitaria de mapeo de la Asociación de Acueductos Comunitarios de Tasco, Boyacá: títulos mineros, páramo y afectaciones socio-ecológicas.">
+<link rel="icon" href="assets/favicon.png">
+<link rel="stylesheet" href="assets/portada.css">
 </head>
 <body>
-  <a href="mapa/mapa.html">Ir al mapa</a>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<header class="cabecera">
+  <a class="marca" href="#inicio"><img src="assets/logo-pequeno.png" alt="" width="44" height="44"><span>ASOACCTASCO</span></a>
+  <nav aria-label="Principal">
+    <a href="#quienes">Quiénes somos</a>
+    <a href="#como">Cómo se usa</a>
+    <a href="#numeros">Denuncias</a>
+    <a href="#contacto">Contacto</a>
+    <a class="destacado" href="mapa/mapa.html">Ir al mapa</a>
+  </nav>
+</header>
+
+<main id="contenido">
+  <section id="inicio" class="hero">
+    <img class="hero-logo" src="assets/logo.png" alt="Logo de ASOACCTASCO: valle de páramo con una laguna" width="220" height="220">
+    <div class="hero-texto">
+      <p class="etiqueta">#AlertaPorMiAmbiente</p>
+      <h1>Plataforma Abierta y Comunitaria de Mapeo</h1>
+      <p>Aquí reunimos los títulos mineros, la delimitación del páramo y las afectaciones que la comunidad de Tasco y alrededores ha identificado.</p>
+      <p class="botones">
+        <a class="boton principal" href="mapa/mapa.html">Ver el mapa</a>
+        <a class="boton" href="mapa/mapa.html?vista=denuncia">Haz tu denuncia</a>
+        <a class="boton" href="mapa/mapa.html?vista=informe">Ver el informe</a>
+      </p>
+    </div>
+  </section>
+
+  <section id="quienes" class="seccion">
+    <h2>¿Quiénes somos?</h2>
+    <p>Somos la <b>Asociación de Acueductos Comunitarios de Tasco, Boyacá</b>. ASOACCTASCO fue creada en 2013 para hacerle frente a la minería de carbón en zonas de páramo y subpáramo. La asociación lleva un largo camino de más de 40 años en la defensa ambiental-campesina y la autogestión comunitaria del agua en este territorio.</p>
+    <p>A través del proyecto <b>#AlertaPorMiAmbiente</b> construimos esta Plataforma Abierta y Comunitaria de Mapeo, que reúne en un solo lugar la información de la ANM, Corpoboyacá y el EOT del municipio de Tasco. Aquí encontrarán los títulos mineros vigentes, las licencias ambientales, la delimitación del páramo y las afectaciones socio-ecológicas que hemos identificado con la comunidad.</p>
+  </section>
+
+  <section id="como" class="seccion alterna">
+    <h2>¿Cómo se utiliza?</h2>
+    <ol class="tarjetas">
+      <li><b>1. Explora el mapa.</b> Abre el menú de capas y enciende lo que quieras ver: veredas, ríos, zonas de protección, títulos mineros y denuncias.</li>
+      <li><b>2. Busca.</b> Escribe una palabra como "agua turbia" o el número de un expediente, o pulsa "Cerca de mí" para ver qué hay a tu alrededor.</li>
+      <li><b>3. Haz tu denuncia.</b> Si ves una afectación, llena el formulario. Tú decides si se muestra la ubicación exacta o solo la vereda. Tu nombre y tu contacto nunca se publican.</li>
+    </ol>
+  </section>
+
+  <section id="numeros" class="seccion">
+    <h2>Denuncias de la comunidad</h2>
+    <p>Aquí se pueden observar las denuncias aprobadas, por tipo de afectación. Pulsa una para verla en el mapa.</p>
+    <div id="contadores" class="contadores" aria-live="polite"><p class="nota">Cargando…</p></div>
+  </section>
+
+  <section id="contacto" class="seccion alterna">
+    <h2>Contacto</h2>
+    <p>Para más información o si desea reportar alguna afectación, escríbanos a <a id="correo" href="#"></a>.</p>
+    <p><a class="boton principal" href="mapa/mapa.html">Ir al mapa</a></p>
+  </section>
+</main>
+
+<footer class="pie">
+  <img src="assets/logo-pequeno.png" alt="" width="40" height="40">
+  <p>Asociación de Acueductos Comunitarios de Tasco · Boyacá, Colombia<br>
+  Mapa base © OpenStreetMap y Esri. Información comunitaria revisada antes de publicarse.</p>
+</footer>
+
+<script src="mapa/js/config.js"></script>
+<script src="mapa/js/categorias.js"></script>
+<script src="mapa/js/logica.js"></script>
+<script src="assets/portada.js"></script>
 </body>
 </html>

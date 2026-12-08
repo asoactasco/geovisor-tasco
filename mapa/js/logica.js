@@ -1,77 +1,92 @@
-/* LÓGICA PURA (sin mapa ni pantalla): búsqueda, sinónimos, distancias, seguridad de enlaces.
- * Está separada para poder probarla sola. */
+/* LÓGICA PURA (sin pantalla): búsqueda, distancias, validaciones de enlaces y fotos.
+ * Se prueba aparte con Node, por eso no toca el documento (DOM). */
 (function (root) {
-  'use strict';
+  "use strict";
 
-  /* minúsculas, sin tildes, sin espacios dobles */
   function norm(s) {
-    return String(s == null ? '' : s).toLowerCase()
-      .normalize('NFD').replace(/[̀-ͯ]/g, '')
-      .replace(/\s+/g, ' ').trim();
+    return String(s == null ? "" : s).toLowerCase().normalize("NFD")
+      .replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
   }
 
-  /* ¿Qué categorías oficiales sugiere lo que escribió la persona? */
-  function categoriasDeBusqueda(term, sinonimos) {
-    var t = norm(term), out = {};
-    if (!t) return out;
-    Object.keys(sinonimos).forEach(function (k) {
-      var kn = norm(k);
-      if (t.indexOf(kn) !== -1 || (t.length >= 3 && kn.indexOf(t) === 0)) {
-        sinonimos[k].forEach(function (c) { out[c] = true; });
-      }
+  /* Categorías que la búsqueda "adivina" por sinónimos o por el nombre de la categoría. */
+  function categoriasDeBusqueda(q, SIN, CATS) {
+    var nq = " " + norm(q) + " ", out = new Set();
+    Object.keys(SIN || {}).forEach(function (k) {
+      if (nq.indexOf(" " + norm(k) + " ") !== -1) SIN[k].forEach(function (id) { out.add(id); });
+    });
+    (CATS || []).forEach(function (c) {
+      var nn = norm(c.nombre);
+      nq.trim().split(" ").forEach(function (w) { if (w.length >= 5 && nn.indexOf(w) !== -1) out.add(c.id); });
     });
     return out;
   }
 
-  function textoReporte(p) {
-    return norm([p.tipos_texto, p.tipo_otro, p.descripcion, p.vereda, p.municipio, p.titulo_asociado].join(' '));
+  function coincideReporte(p, q, cats) {
+    var nq = norm(q);
+    if (!nq) return true;
+    var texto = norm([p.descripcion, p.tipos_texto, p.vereda, p.municipio, p.tipo_otro, p.titulo_asociado].join(" "));
+    if (texto.indexOf(nq) !== -1) return true;
+    if (cats && cats.size && (p.tipos || []).some(function (t) { return cats.has(t); })) return true;
+    var toks = nq.split(" ").filter(function (w) { return w.length >= 3; });
+    return toks.length > 0 && toks.every(function (w) { return texto.indexOf(w) !== -1; });
   }
 
-  function coincideReporte(p, term, sinonimos) {
-    var t = norm(term);
-    if (!t) return true;
-    var cats = categoriasDeBusqueda(term, sinonimos);
-    var tipos = p.tipos && p.tipos.length ? p.tipos : ['otro'];
-    for (var i = 0; i < tipos.length; i++) if (cats[tipos[i]]) return true;
-    return textoReporte(p).indexOf(t) !== -1;
+  /* Búsqueda por número de expediente / título / nombre en las propiedades de un título. */
+  function coincideTitulo(props, q) {
+    var nq = norm(q);
+    if (nq.length < 3 || !props) return false;
+    return Object.keys(props).slice(0, 40).some(function (k) {
+      var v = props[k];
+      return (typeof v === "string" || typeof v === "number") && norm(v).indexOf(nq) !== -1;
+    });
   }
 
-  function coincideTitulo(p, term) {
-    var t = norm(term);
-    if (!t) return true;
-    return norm([p.id_titulo_anm, p.nombre_proyecto, p.expediente_ambiental, p.municipio, p.vereda, p.mineral].join(' ')).indexOf(t) !== -1;
-  }
-
-  /* distancia en metros entre dos puntos (fórmula de Haversine) */
   function distanciaM(lat1, lon1, lat2, lon2) {
-    var R = 6371000, rad = Math.PI / 180;
-    var dLat = (lat2 - lat1) * rad, dLon = (lon2 - lon1) * rad;
-    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-            Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
-    return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    var R = 6371000, r = Math.PI / 180;
+    var a = Math.sin((lat2 - lat1) * r / 2) * Math.sin((lat2 - lat1) * r / 2) +
+      Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin((lon2 - lon1) * r / 2) * Math.sin((lon2 - lon1) * r / 2);
+    return 2 * R * Math.asin(Math.sqrt(a));
   }
+  function formatoDist(m) { return m < 1000 ? Math.round(m) + " m" : (m / 1000).toFixed(1).replace(".", ",") + " km"; }
 
-  function formatoDist(m) {
-    if (m == null || !isFinite(m)) return '';
-    return m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(m < 10000 ? 1 : 0) + ' km';
-  }
-
-  /* solo enlaces http/https (evita "javascript:" y similares) */
   function urlSegura(u) {
-    return typeof u === 'string' && /^https?:\/\/[^\s"'<>]+$/i.test(u.trim());
+    try { var x = new URL(String(u)); return (x.protocol === "https:" || x.protocol === "http:") ? x.href : null; }
+    catch (e) { return null; }
+  }
+  function rutaFotoSegura(p) { return typeof p === "string" && /^data\/fotos\/[A-Za-z0-9_-]+\.jpg$/.test(p) ? p : null; }
+  function iconoEsArchivo(i) { return typeof i === "string" && /^[A-Za-z0-9_\-\/]+\.(svg|png)$/i.test(i) && i.indexOf("..") === -1; }
+
+  /* Tamaño del ícono según el zoom: crece poco y nunca pasa del máximo (así no tapa la pantalla). */
+  function tamanoIcono(zoom, min, max) {
+    min = min || 16; max = max || 30;
+    var t = 14 + (zoom - 9) * 2;
+    return Math.max(min, Math.min(max, Math.round(t)));
   }
 
-  /* solo fotos que el robot guardó en data/fotos/ */
-  function rutaFotoSegura(r) {
-    return typeof r === 'string' && /^data\/fotos\/[A-Za-z0-9_-]+\.jpg$/.test(r);
+  /* ¿El punto cae dentro de este polígono (GeoJSON Polygon o MultiPolygon)? */
+  function puntoEnGeometria(lon, lat, g) {
+    if (!g) return false;
+    function enAnillo(r) {
+      var d = false;
+      for (var i = 0, j = r.length - 1; i < r.length; j = i++) {
+        var xi = r[i][0], yi = r[i][1], xj = r[j][0], yj = r[j][1];
+        if (((yi > lat) !== (yj > lat)) && (lon < (xj - xi) * (lat - yi) / (yj - yi) + xi)) d = !d;
+      }
+      return d;
+    }
+    function enPoli(rings) {
+      if (!rings.length || !enAnillo(rings[0])) return false;
+      for (var k = 1; k < rings.length; k++) if (enAnillo(rings[k])) return false;
+      return true;
+    }
+    if (g.type === "Polygon") return enPoli(g.coordinates);
+    if (g.type === "MultiPolygon") return g.coordinates.some(enPoli);
+    return false;
   }
 
-  /* ¿el icono es un archivo (svg/png) o un emoji? */
-  function iconoEsArchivo(i) { return typeof i === 'string' && /^[\w./-]+\.(svg|png)$/i.test(i); }
-
-  var api = { norm: norm, categoriasDeBusqueda: categoriasDeBusqueda, coincideReporte: coincideReporte,
-              coincideTitulo: coincideTitulo, distanciaM: distanciaM, formatoDist: formatoDist,
-              urlSegura: urlSegura, rutaFotoSegura: rutaFotoSegura, iconoEsArchivo: iconoEsArchivo };
-  if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  root.Logica = api;
-})(typeof window !== 'undefined' ? window : globalThis);
+  var API = { norm: norm, categoriasDeBusqueda: categoriasDeBusqueda, coincideReporte: coincideReporte,
+    coincideTitulo: coincideTitulo, distanciaM: distanciaM, formatoDist: formatoDist, urlSegura: urlSegura,
+    rutaFotoSegura: rutaFotoSegura, iconoEsArchivo: iconoEsArchivo, tamanoIcono: tamanoIcono,
+    puntoEnGeometria: puntoEnGeometria };
+  if (typeof module !== "undefined" && module.exports) module.exports = API; else root.Logica = API;
+})(typeof window !== "undefined" ? window : this);

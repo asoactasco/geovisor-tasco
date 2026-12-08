@@ -1,11 +1,11 @@
-/* CONFIGURACIÓN DEL MAPA — aquí se cambian las cosas sin tocar el resto del código. */
+/* CONFIGURACIÓN GENERAL — lo único que normalmente hay que cambiar está aquí. */
 window.CONFIG = {
-  // Enlace PÚBLICO al formulario de Kobo (el que el cliente comparte con la comunidad).
-  // Mientras esté vacío, el botón "Aportar un caso" aparece apagado.
-  // Ejemplo: "https://ee.kobotoolbox.org/x/AbCdEfGh"
-  KOBO_FORM_URL: "",
-
-  // Centro y zoom iniciales del mapa (zona de Tasco / Pisba).
+  /* Enlace PÚBLICO del formulario de Kobo ("Haz tu denuncia").
+     Se obtiene en Kobo: proyecto → Desplegar → Compartir → enlace público. Pegar entre las comillas. */
+  KOBO_FORM_URL: "https://ee.kobotoolbox.org/x/pAfkNj5h",
+  /* Correo de contacto de la asociación (verificar que esté bien escrito). */
+  CORREO: "asoactasco@gmail.com",
+  /* Centro y zoom con que abre el mapa. */
   CENTRO: [5.93, -72.78],
   ZOOM: 11
 };

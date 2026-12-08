@@ -1,99 +1,73 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Mapa · Veeduría minera Tasco y Pisba</title>
-  <link rel="stylesheet" href="js/vendor/leaflet.css">
-  <link rel="stylesheet" href="js/vendor/MarkerCluster.css">
-  <link rel="stylesheet" href="js/vendor/MarkerCluster.Default.css">
-  <link rel="stylesheet" href="css/mapa.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Geovisor ASOACCTASCO · Tasco, Boyacá</title>
+<link rel="icon" href="../assets/favicon.png">
+<link rel="stylesheet" href="js/vendor/leaflet.css">
+<link rel="stylesheet" href="js/vendor/MarkerCluster.css">
+<link rel="stylesheet" href="js/vendor/MarkerCluster.Default.css">
+<link rel="stylesheet" href="css/mapa.css">
 </head>
 <body>
-  <header class="top">
-    <a class="marca" href="index.html" aria-label="Volver al inicio">
-      <span class="marca-punto" aria-hidden="true"></span>
-      <span>Veeduría minera<small>Tasco y Páramo de Pisba</small></span>
-    </a>
-    <a class="btn-kobo" id="btn-kobo" href="#">Aportar un caso</a>
-  </header>
-  <div id="aviso-ejemplo" class="aviso" hidden>Datos de EJEMPLO: no son reales. Se reemplazan cuando llegue la información de la comunidad.</div>
+<header class="barra">
+  <a class="marca" href="../index.html" aria-label="Volver al inicio"><img src="../assets/logo-pequeno.png" alt=""><span>ASOACCTASCO</span></a>
+  <nav class="tabs" role="tablist" aria-label="Secciones">
+    <button class="tab" role="tab" data-vista="geovisor" aria-selected="true">Geovisor</button>
+    <button class="tab" role="tab" data-vista="denuncia" aria-selected="false">Haz tu denuncia</button>
+    <button class="tab" role="tab" data-vista="informe" aria-selected="false">Informe</button>
+  </nav>
+</header>
 
-  <main class="app">
-    <div id="map" role="region" aria-label="Mapa de títulos mineros y reportes"></div>
+<section id="vista-geovisor" class="vista" aria-label="Geovisor">
+  <div id="mapa" role="application" aria-label="Mapa interactivo"></div>
+  <button id="btn-panel" type="button" aria-controls="panel">☰ Capas y búsqueda</button>
+  <aside id="panel" class="abierto" aria-label="Capas y búsqueda">
+    <form id="form-buscar" class="buscar" role="search">
+      <input id="q" type="search" placeholder="Buscar: agua turbia, HDH-151…" aria-label="Buscar por palabra o por expediente" autocomplete="off">
+      <button class="btn" type="submit">Buscar</button>
+    </form>
+    <label class="etq-muni" for="muni">Municipio</label>
+    <select id="muni" aria-label="Filtrar denuncias por municipio"><option value="">Todos los municipios</option></select>
+    <div class="fila-botones">
+      <button id="btn-cerca" class="btn claro" type="button">📍 Cerca de mí</button>
+      <button id="btn-limpiar" class="btn claro" type="button">Quitar búsqueda</button>
+      <button id="cerrar-panel" class="btn claro" type="button">Cerrar ✕</button>
+    </div>
+    <div id="msg" class="msg" role="status" aria-live="polite"></div>
+    <div id="menu-capas"></div>
+  </aside>
+</section>
 
-    <aside class="panel" id="panel">
-      <div class="buscar">
-        <label class="sr" for="busqueda">Buscar</label>
-        <div class="buscar-fila">
-          <input id="busqueda" type="search" placeholder="Buscar: hueco, agua sucia…" autocomplete="off">
-          <button id="btn-limpiar" class="mini" type="button" hidden>Borrar</button>
-        </div>
-        <div class="buscar-fila">
-          <button id="btn-cerca" class="grande" type="button">📍 Cerca de mí</button>
-          <label class="sr" for="filtro-municipio">Municipio</label>
-          <select id="filtro-municipio"><option value="todos">Todos los municipios</option></select>
-        </div>
-        <p id="msg-cerca" class="msg" aria-live="polite"></p>
-        <p id="estado-datos" class="msg" aria-live="polite">Cargando datos…</p>
-      </div>
+<section id="vista-denuncia" class="vista" hidden>
+  <div class="pagina">
+    <h1>Haz tu denuncia</h1>
+    <p>Si viste una afectación minera, del agua o del suelo, cuéntanos. Tu aporte ayuda a que la comunidad tenga evidencia.</p>
+    <div class="tarjeta">
+      <ol class="pasos">
+        <li>Pulsa el botón y llena el formulario. Si estás en el lugar, activa el GPS del celular.</li>
+        <li>Puedes adjuntar una foto.</li>
+        <li>Elige <b>cómo autorizas</b> que se muestre la ubicación: exacta, aproximada (solo la vereda) o solo para el equipo.</li>
+        <li>El equipo revisa cada reporte antes de publicarlo. Tu nombre y tu contacto <b>nunca</b> se muestran.</li>
+      </ol>
+      <p><a id="enlace-kobo" class="grande" href="#" target="_blank" rel="noopener noreferrer">Llenar el formulario</a></p>
+      <p id="nota-kobo" class="nota-pie" hidden>El enlace del formulario aún no está configurado.</p>
+    </div>
+    <p>¿Prefieres escribirnos? <a id="enlace-correo" href="#"></a></p>
+  </div>
+</section>
 
-      <div id="tabs" class="tabs" role="tablist">
-        <button id="tab-mineria" role="tab" aria-selected="true" type="button">Minería y suelo</button>
-        <button id="tab-agua" role="tab" aria-selected="false" type="button">Agua</button>
-        <button id="tab-reportes" role="tab" aria-selected="false" type="button">Reportes</button>
-      </div>
+<section id="vista-informe" class="vista" hidden>
+  <div class="pagina" id="informe"></div>
+</section>
 
-      <section id="pane-mineria" class="pane" role="tabpanel">
-        <h3>Qué mostrar</h3>
-        <div class="capas">
-          <label class="capa"><input type="checkbox" id="capa-titulos" checked><span>Títulos mineros</span></label>
-          <label class="capa"><input type="checkbox" id="capa-paramo" checked><span>Páramo de Pisba</span></label>
-        </div>
-        <div class="leyenda" aria-label="Colores de los títulos">
-          <span><i style="background:#0F5C57"></i>Licencia vigente</span>
-          <span><i style="background:#B4532A"></i>Suspendida</span>
-          <span><i style="background:#A9791F"></i>En trámite</span>
-          <span><i style="background:#5B6B6A"></i>Otro / sin dato</span>
-        </div>
-        <div id="bloque-titulos" hidden>
-          <h3>Títulos encontrados</h3>
-          <div id="lista-titulos" class="lista"></div>
-          <p id="vacio-titulos" class="msg" hidden>Ningún título coincide con la búsqueda.</p>
-        </div>
-        <h3>Reportes de la comunidad</h3>
-        <div id="cats-mineria" class="cats"></div>
-      </section>
-
-      <section id="pane-agua" class="pane" role="tabpanel" hidden>
-        <h3>Qué mostrar</h3>
-        <div class="capas">
-          <label class="capa"><input type="checkbox" id="capa-agua" checked><span>Cursos de agua</span></label>
-        </div>
-        <h3>Reportes de la comunidad</h3>
-        <div id="cats-agua" class="cats"></div>
-      </section>
-
-      <section id="pane-reportes" class="pane" role="tabpanel" hidden>
-        <h3>Reportes de la comunidad <span id="conteo-reportes" class="conteo"></span></h3>
-        <div id="lista-reportes" class="lista"></div>
-        <p id="vacio-reportes" class="msg" hidden>No hay reportes con estos filtros.</p>
-      </section>
-
-      <section id="detalle" class="detalle" hidden>
-        <button id="detalle-volver" class="volver" type="button">← Volver</button>
-        <div id="detalle-contenido"></div>
-      </section>
-
-      <footer class="pie">Mapa base © colaboradores de OpenStreetMap.</footer>
-    </aside>
-  </main>
-
-  <script src="js/vendor/leaflet.js"></script>
-  <script src="js/vendor/leaflet.markercluster.js"></script>
-  <script src="js/config.js"></script>
-  <script src="js/categorias.js"></script>
-  <script src="js/logica.js"></script>
-  <script src="js/mapa.js"></script>
+<script src="js/vendor/leaflet.js"></script>
+<script src="js/vendor/leaflet.markercluster.js"></script>
+<script src="js/config.js"></script>
+<script src="js/categorias.js"></script>
+<script src="js/capas.js"></script>
+<script src="js/logica.js"></script>
+<script src="js/mapa.js"></script>
 </body>
 </html>

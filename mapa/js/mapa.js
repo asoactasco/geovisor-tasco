@@ -1,368 +1,388 @@
-/* MAPA DEL GEOVISOR — Tasco / Páramo de Pisba
- * Regla de seguridad: todo texto que viene de los datos se escribe con textContent,
- * nunca con innerHTML, para que nadie pueda meter código en un reporte. */
+/* GEOVISOR — arma el mapa, el menú de capas, la búsqueda y el informe.
+ * Seguridad: todo texto que viene de los datos se escribe con textContent (nunca como HTML). */
 (function () {
-  'use strict';
-
-  var CFG = window.CONFIG, CATS = window.CATEGORIAS, SIN = window.SINONIMOS, LG = window.Logica;
+  "use strict";
+  var L = window.L, C = window.CONFIG, CATS = window.CATEGORIAS, SIN = window.SINONIMOS, Lg = window.Logica;
   var $ = function (id) { return document.getElementById(id); };
-  function el(tag, cls, txt) {
+
+  function el(tag, attrs, hijos) {
     var e = document.createElement(tag);
-    if (cls) e.className = cls;
-    if (txt !== undefined && txt !== null) e.textContent = txt;
+    Object.keys(attrs || {}).forEach(function (k) {
+      if (k === "text") e.textContent = attrs[k]; else if (k === "class") e.className = attrs[k]; else e.setAttribute(k, attrs[k]);
+    });
+    (hijos || []).forEach(function (h) { if (h) e.appendChild(h); });
     return e;
   }
-  var catById = {};
-  CATS.forEach(function (c) { catById[c.id] = c; });
-
-  var state = { tab: 'mineria', cats: {}, term: '', muni: 'todos', user: null };
-  CATS.forEach(function (c) { state.cats[c.id] = true; });
-
-  /* ---------- MAPA ---------- */
-  var map = L.map('map', { zoomControl: true }).setView(CFG.CENTRO, CFG.ZOOM);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 18, attribution: '&copy; Colaboradores de OpenStreetMap'
-  }).addTo(map);
-  var cluster = L.markerClusterGroup({ maxClusterRadius: 40 });
-  map.addLayer(cluster);
-  var capas = { titulos: null, paramo: null, agua: null };
-  var titulos = [];   // { p: propiedades, layer }
-  var reportes = [];  // { p, lat, lon, marker }
-  var userMarker = null;
-
-  /* ---------- DATOS ---------- */
-  function cargar(url) {
-    return fetch(url, { cache: 'no-cache' })
-      .then(function (r) { if (!r.ok) throw new Error(url); return r.json(); })
-      .catch(function () { return null; });
+  function cargarJSON(ruta) {
+    return fetch(ruta).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
   }
+  var catPorId = {}; CATS.forEach(function (c) { catPorId[c.id] = c; });
 
-  Promise.all([
-    cargar('data/titulos.geojson'), cargar('data/paramo_pisba.geojson'),
-    cargar('data/cursos_agua.geojson'), cargar('data/reportes_publicos.geojson')
-  ]).then(function (d) {
-    iniciarCapas(d[0], d[1], d[2]);
-    iniciarReportes(d[3]);
-    if ((d[0] && d[0].datos_ejemplo) || (d[3] && d[3].datos_ejemplo)) $('aviso-ejemplo').hidden = false;
-    if (!d[0] && !d[3]) $('estado-datos').textContent = 'No se pudieron cargar los datos. Revise su conexión e intente de nuevo.';
-    render();
+  /* ---------------- Mapa base ---------------- */
+  var map = L.map("mapa", { center: C.CENTRO, zoom: C.ZOOM, minZoom: 8, maxZoom: 19 });
+  var bases = {
+    calles: L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }),
+    satelite: L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      { maxZoom: 19, attribution: "Imágenes © Esri, Maxar, Earthstar Geographics" })
+  };
+  bases.calles.addTo(map);
+  [1, 2, 3].forEach(function (g) { map.createPane("capa" + g).style.zIndex = 400 + g * 10; });
+  L.control.scale({ imperial: false }).addTo(map);
+
+  /* Botones de fondo del mapa (sobre el mapa, arriba a la derecha) */
+  var ControlFondo = L.Control.extend({
+    options: { position: "topright" },
+    onAdd: function () {
+      var caja = el("div", { class: "selector-fondo leaflet-bar", role: "group", "aria-label": "Fondo del mapa" });
+      L.DomEvent.disableClickPropagation(caja);
+      [["calles", "Calles"], ["satelite", "Satélite"]].forEach(function (b, i) {
+        var btn = el("button", { type: "button", text: b[1], "aria-pressed": i === 0 ? "true" : "false" });
+        btn.addEventListener("click", function () {
+          Object.keys(bases).forEach(function (k) { if (k !== b[0]) map.removeLayer(bases[k]); });
+          bases[b[0]].addTo(map); bases[b[0]].bringToBack();
+          Array.prototype.forEach.call(caja.children, function (x) { x.setAttribute("aria-pressed", x === btn ? "true" : "false"); });
+        });
+        caja.appendChild(btn);
+      });
+      return caja;
+    }
   });
+  new ControlFondo().addTo(map);
 
-  function colorTitulo(p) {
-    var e = LG.norm(p.estado_licencia || p.estado_titulo);
-    if (e.indexOf('vigente') === 0) return '#0F5C57';
-    if (e.indexOf('suspendid') === 0) return '#B4532A';
-    if (e.indexOf('tramite') !== -1) return '#A9791F';
-    return '#5B6B6A';
+  /* Íconos: el tamaño sigue el zoom y nunca pasa del máximo */
+  function ajustarIconos() { $("mapa").style.setProperty("--isz", Lg.tamanoIcono(map.getZoom(), 16, 30) + "px"); }
+  map.on("zoomend", ajustarIconos); ajustarIconos();
+
+  function pin(icono, color, aprox) {
+    var d = el("div", { class: "pin" + (aprox ? " aprox" : "") });
+    d.style.background = color || "#3F7A7C";
+    if (Lg.iconoEsArchivo(icono)) d.appendChild(el("img", { src: icono, alt: "" })); else d.textContent = icono || "📍";
+    return L.divIcon({ html: d, className: "pin-wrap", iconSize: [0, 0] });
   }
-  function estiloTitulo(p, hover) {
-    var c = colorTitulo(p);
-    return { color: c, weight: hover ? 3 : 1.6, fillColor: c, fillOpacity: hover ? 0.38 : 0.2 };
+  function chip(c) {
+    var s = el("span", { class: "chip" }); s.style.background = c.color;
+    if (Lg.iconoEsArchivo(c.icono)) s.appendChild(el("img", { src: c.icono, alt: "" })); else s.textContent = c.icono;
+    return s;
   }
 
-  function iniciarCapas(dt, dp, da) {
-    if (dt && dt.features) {
-      capas.titulos = L.geoJSON(dt, {
-        style: function (f) { return estiloTitulo(f.properties || {}, false); },
-        onEachFeature: function (f, layer) {
-          var p = f.properties || {};
-          titulos.push({ p: p, layer: layer });
-          layer.bindTooltip((p.nombre_proyecto || 'Título') + ' · ' + (p.id_titulo_anm || ''), { sticky: true });
-          layer.on('mouseover', function () { layer.setStyle(estiloTitulo(p, true)); });
-          layer.on('mouseout', function () { layer.setStyle(estiloTitulo(p, false)); });
-          layer.on('click', function () { abrirTitulo(p, layer); });
-        }
-      }).addTo(map);
-    }
-    if (dp && dp.features) {
-      capas.paramo = L.geoJSON(dp, {
-        interactive: false,
-        style: { color: '#2F6B3E', weight: 2, dashArray: '6 6', fillColor: '#2F6B3E', fillOpacity: 0.06 }
-      }).addTo(map);
-      capas.paramo.bringToBack();
-    }
-    if (da && da.features) {
-      capas.agua = L.geoJSON(da, { interactive: false, style: { color: '#1B7FA8', weight: 2.5, opacity: 0.85 } }).addTo(map);
-    }
-    ['titulos', 'paramo', 'agua'].forEach(function (k) {
-      var cb = $('capa-' + k);
-      if (!capas[k]) { cb.disabled = true; cb.parentNode.title = 'Esta capa aún no está disponible'; return; }
-      cb.addEventListener('change', function () {
-        if (cb.checked) map.addLayer(capas[k]); else map.removeLayer(capas[k]);
-        if (capas.paramo && map.hasLayer(capas.paramo)) capas.paramo.bringToBack();
+  /* ---------------- Fichas ---------------- */
+  function fila(dl, k, v) { if (v == null || v === "") return; dl.appendChild(el("dt", { text: k })); dl.appendChild(el("dd", { text: String(v) })); }
+
+  function fichaReporte(p) {
+    var f = el("div", { class: "ficha" });
+    f.appendChild(el("h3", { text: p.tipos_texto || "Denuncia" }));
+    f.appendChild(el("div", { class: "meta", text: [p.municipio, p.vereda, p.fecha].filter(Boolean).join(" · ") }));
+    if (p.ubicacion === "generalizada") f.appendChild(el("div", { class: "aprox", text: "Ubicación aproximada: el punto está en el centro de la vereda." }));
+    if (p.descripcion) f.appendChild(el("p", { text: p.descripcion }));
+    var dl = el("dl");
+    fila(dl, "Título minero", p.titulo_asociado);
+    fila(dl, "Notificado", p.notificado);
+    fila(dl, "Entidades", (p.entidades || []).join(", "));
+    fila(dl, "Fecha de notificación", p.fecha_notificacion);
+    fila(dl, "Respuesta", p.respuesta);
+    fila(dl, "pH", p.ph); fila(dl, "Turbidez (NTU)", p.turbidez_ntu); fila(dl, "Conductividad (µS/cm)", p.conductividad_us);
+    f.appendChild(dl);
+    var ruta = Lg.rutaFotoSegura(p.foto);
+    if (ruta) f.appendChild(el("img", { class: "foto", src: ruta, alt: "Foto de la denuncia", loading: "lazy" }));
+    return f;
+  }
+
+  function bonito(k) { var t = String(k).replace(/_/g, " "); return t.charAt(0).toUpperCase() + t.slice(1); }
+  function fichaGenerica(p, def) {
+    var f = el("div", { class: "ficha" });
+    var tit = p.expediente || p.placa || p.codigo || p.titulo || p.nombre || p.NOMBRE || def.nombre;
+    f.appendChild(el("h3", { text: String(tit) }));
+    f.appendChild(el("div", { class: "meta", text: def.nombre }));
+    var dl = el("dl"), n = 0;
+    Object.keys(p || {}).forEach(function (k) {
+      var v = p[k];
+      if (n >= 16 || v == null || v === "" || typeof v === "object") return;
+      var dd;
+      var u = typeof v === "string" ? Lg.urlSegura(v) : null;
+      dl.appendChild(el("dt", { text: (window.ETIQUETAS || {})[k.toLowerCase()] || bonito(k) }));
+      if (u) { dd = el("dd"); dd.appendChild(el("a", { href: u, target: "_blank", rel: "noopener noreferrer", text: "Abrir enlace" })); }
+      else dd = el("dd", { text: String(v).slice(0, 240) });
+      dl.appendChild(dd); n++;
+    });
+    f.appendChild(dl);
+    return f;
+  }
+
+  /* ---------------- Capas de QGIS (se cargan al encenderlas) ---------------- */
+  var estado = {};        // id -> { def, layer, datos, listo, fallo }
+  function cargarCapa(def) {
+    var s = estado[def.id];
+    if (s.listo || s.fallo) return Promise.resolve(s);
+    if (s.promesa) return s.promesa;
+    s.promesa = cargarJSON(def.archivo).then(function (g) {
+      if (!g || !g.features) { s.fallo = true; return s; }
+      s.datos = g;
+      s.layer = L.geoJSON(g, {
+        pane: "capa" + def.grupo,
+        style: function () { return def.estilo; },
+        pointToLayer: function (f, ll) { return L.marker(ll, { icon: pin(def.icono || "📍", (def.estilo || {}).color) }); },
+        onEachFeature: function (f, l) { l.bindPopup(function () { return fichaGenerica(f.properties, def); }); }
       });
+      s.listo = true; return s;
+    });
+    return s.promesa;
+  }
+  function encender(def, on, itemEl, check) {
+    var s = estado[def.id];
+    if (!on) { if (s.layer) map.removeLayer(s.layer); return Promise.resolve(); }
+    return cargarCapa(def).then(function (st) {
+      if (st.fallo) {
+        check.checked = false; check.disabled = true; itemEl.classList.add("vacia");
+        var pequeno = itemEl.querySelector("small"); if (pequeno) pequeno.textContent = "en preparación";
+        return;
+      }
+      if (check.checked) st.layer.addTo(map);
     });
   }
 
-  function iconoPin(cat) {
-    var wrap = el('div', 'pin');
-    wrap.style.background = cat.color;
-    if (LG.iconoEsArchivo(cat.icono)) {
-      var img = el('img'); img.src = cat.icono; img.alt = ''; wrap.appendChild(img);
-    } else {
-      wrap.appendChild(el('span', null, cat.icono));
-    }
-    return L.divIcon({ className: '', html: wrap, iconSize: [34, 34], iconAnchor: [17, 17] });
-  }
-  function catPrincipal(p) {
-    var t = (p.tipos && p.tipos.length ? p.tipos : ['otro']).filter(function (x) { return catById[x]; });
-    return catById[t[0]] || catById.otro;
-  }
+  /* ---------------- Denuncias de la comunidad ---------------- */
+  var reportes = [];       // { p, marker }
+  var activas = new Set(CATS.map(function (c) { return c.id; }));
+  var busqueda = { q: "", cats: new Set(), muni: "" };
+  var cluster = L.markerClusterGroup({ maxClusterRadius: 45, showCoverageOnHover: false, pane: "capa3" });
+  cluster.addTo(map);
+  var cuentas = {};        // id categoría -> {n, span}
 
-  function iniciarReportes(dr) {
-    var munis = {};
-    if (dr && dr.features) {
-      dr.features.forEach(function (f) {
-        if (!f.geometry || f.geometry.type !== 'Point') return;
-        var c = f.geometry.coordinates, p = f.properties || {};
-        if (typeof c[0] !== 'number' || typeof c[1] !== 'number') return;
-        var r = { p: p, lat: c[1], lon: c[0], marker: null };
-        r.marker = L.marker([r.lat, r.lon], { icon: iconoPin(catPrincipal(p)), title: p.tipos_texto || 'Reporte' });
-        r.marker.on('click', function () { abrirReporte(r); });
-        reportes.push(r);
-        if (p.municipio) munis[p.municipio] = true;
-      });
-    }
-    var sel = $('filtro-municipio');
-    Object.keys(munis).sort().forEach(function (m) {
-      var o = el('option', null, m); o.value = m; sel.appendChild(o);
-    });
+  function visible(p) {
+    var ok = (p.tipos || []).some(function (t) { return activas.has(t); });
+    if (busqueda.muni && p.municipio !== busqueda.muni) return false;
+    return ok && Lg.coincideReporte(p, busqueda.q, busqueda.cats);
   }
-
-  /* ---------- FILTROS / PESTAÑAS ---------- */
-  function botonesCategorias() {
-    CATS.forEach(function (c) {
-      var b = el('button', 'cat on'); b.type = 'button'; b.setAttribute('aria-pressed', 'true');
-      var ic = el('span', 'cat-ic');
-      if (LG.iconoEsArchivo(c.icono)) { var im = el('img'); im.src = c.icono; im.alt = ''; ic.appendChild(im); }
-      else ic.textContent = c.icono;
-      b.appendChild(ic); b.appendChild(el('span', 'cat-tx', c.nombre));
-      b.addEventListener('click', function () {
-        state.cats[c.id] = !state.cats[c.id];
-        b.classList.toggle('on', state.cats[c.id]);
-        b.setAttribute('aria-pressed', String(state.cats[c.id]));
-        render();
-      });
-      $('cats-' + c.pestana).appendChild(b);
-    });
-  }
-
-  function setTab(name) {
-    state.tab = name;
-    ['mineria', 'agua', 'reportes'].forEach(function (t) {
-      var on = t === name;
-      $('tab-' + t).setAttribute('aria-selected', String(on));
-      $('pane-' + t).hidden = !on;
-    });
-  }
-  ['mineria', 'agua', 'reportes'].forEach(function (t) {
-    $('tab-' + t).addEventListener('click', function () { cerrarDetalle(); setTab(t); });
-  });
-
-  $('busqueda').addEventListener('input', function () { state.term = this.value; render(); });
-  $('filtro-municipio').addEventListener('change', function () { state.muni = this.value; render(); });
-  $('btn-limpiar').addEventListener('click', function () { $('busqueda').value = ''; state.term = ''; render(); });
-
-  /* ---------- DIBUJO DE RESULTADOS ---------- */
-  function visibles() {
-    return reportes.filter(function (r) {
-      var tipos = r.p.tipos && r.p.tipos.length ? r.p.tipos : ['otro'];
-      var algunaActiva = tipos.some(function (t) { return state.cats[catById[t] ? t : 'otro']; });
-      if (!algunaActiva) return false;
-      if (state.muni !== 'todos' && r.p.municipio !== state.muni) return false;
-      return LG.coincideReporte(r.p, state.term, SIN);
-    });
-  }
-
-  function distanciaA(lat, lon) {
-    return state.user ? LG.distanciaM(state.user[0], state.user[1], lat, lon) : null;
-  }
-
-  function render() {
-    var vis = visibles();
+  function refrescar() {
     cluster.clearLayers();
-    vis.forEach(function (r) { cluster.addLayer(r.marker); });
-
-    /* lista de reportes */
-    var lista = $('lista-reportes');
-    lista.textContent = '';
-    var orden = vis.map(function (r) { return { r: r, d: distanciaA(r.lat, r.lon) }; });
-    orden.sort(function (a, b) {
-      if (state.user) return a.d - b.d;
-      return String(b.r.p.fecha || '').localeCompare(String(a.r.p.fecha || ''));
-    });
-    orden.forEach(function (o) { lista.appendChild(tarjetaReporte(o.r, o.d)); });
-    $('conteo-reportes').textContent = vis.length === 1 ? '1 reporte' : vis.length + ' reportes';
-    $('vacio-reportes').hidden = vis.length > 0;
-    $('estado-datos').textContent = '';
-
-    /* títulos que coinciden con la búsqueda */
-    var lt = $('lista-titulos');
-    lt.textContent = '';
-    var hayTerm = LG.norm(state.term) !== '';
-    var tit = titulos.filter(function (t) { return LG.coincideTitulo(t.p, state.term); });
-    $('bloque-titulos').hidden = !hayTerm;
-    if (hayTerm) {
-      tit.forEach(function (t) { lt.appendChild(tarjetaTitulo(t)); });
-      $('vacio-titulos').hidden = tit.length > 0;
-    }
-    $('btn-limpiar').hidden = !hayTerm;
+    var v = reportes.filter(function (r) { return visible(r.p); }).map(function (r) { return r.marker; });
+    cluster.addLayers(v);
+    return v.length;
   }
 
-  function tarjetaReporte(r, d) {
-    var c = catPrincipal(r.p);
-    var b = el('button', 'tarjeta'); b.type = 'button';
-    var ic = el('span', 'tarjeta-ic'); ic.style.background = c.color;
-    if (LG.iconoEsArchivo(c.icono)) { var im = el('img'); im.src = c.icono; im.alt = ''; ic.appendChild(im); } else ic.textContent = c.icono;
-    var cuerpo = el('span', 'tarjeta-cuerpo');
-    cuerpo.appendChild(el('strong', null, r.p.tipos_texto || c.nombre));
-    var meta = [r.p.municipio, r.p.vereda, r.p.fecha].filter(Boolean).join(' · ');
-    cuerpo.appendChild(el('span', 'meta', meta));
-    if (d != null) cuerpo.appendChild(el('span', 'dist', 'A ' + LG.formatoDist(d) + (r.p.ubicacion === 'generalizada' ? ' (aprox.)' : '')));
-    b.appendChild(ic); b.appendChild(cuerpo);
-    b.addEventListener('click', function () { abrirReporte(r); });
-    return b;
-  }
-
-  function tarjetaTitulo(t) {
-    var b = el('button', 'tarjeta'); b.type = 'button';
-    var ic = el('span', 'tarjeta-ic'); ic.style.background = colorTitulo(t.p); ic.textContent = '▦';
-    var cuerpo = el('span', 'tarjeta-cuerpo');
-    cuerpo.appendChild(el('strong', null, (t.p.nombre_proyecto || 'Título minero') + ' · ' + (t.p.id_titulo_anm || '')));
-    cuerpo.appendChild(el('span', 'meta', [t.p.municipio, t.p.mineral, t.p.estado_licencia && ('Licencia: ' + t.p.estado_licencia)].filter(Boolean).join(' · ')));
-    b.appendChild(ic); b.appendChild(cuerpo);
-    b.addEventListener('click', function () { abrirTitulo(t.p, t.layer); });
-    return b;
-  }
-
-  /* ---------- FICHAS ---------- */
-  var SIN_DATO = 'Sin dato';
-  function fila(cont, etiqueta, valor) {
-    var v = valor === undefined || valor === null || valor === '' ? SIN_DATO : String(valor);
-    var f = el('div', 'fila');
-    f.appendChild(el('span', 'fila-e', etiqueta));
-    f.appendChild(el('span', v === SIN_DATO ? 'fila-v vacio' : 'fila-v', v));
-    cont.appendChild(f);
-  }
-  function mostrarDetalle(kicker, titulo) {
-    $('tabs').hidden = true;
-    ['mineria', 'agua', 'reportes'].forEach(function (t) { $('pane-' + t).hidden = true; });
-    $('detalle').hidden = false;
-    var c = $('detalle-contenido'); c.textContent = '';
-    c.appendChild(el('div', 'kicker', kicker));
-    c.appendChild(el('h2', 'detalle-titulo', titulo));
-    $('panel').scrollTop = 0;
-    return c;
-  }
-  function cerrarDetalle() {
-    $('detalle').hidden = true; $('tabs').hidden = false; setTab(state.tab);
-  }
-  $('detalle-volver').addEventListener('click', cerrarDetalle);
-
-  function abrirTitulo(p, layer) {
-    map.fitBounds(layer.getBounds(), { padding: [40, 40], maxZoom: 15 });
-    var c = mostrarDetalle('Título minero', p.nombre_proyecto || p.id_titulo_anm || 'Título');
-    var g = el('div', 'filas');
-    fila(g, 'Número de título', p.id_titulo_anm);
-    fila(g, 'Titular', p.titular);
-    fila(g, 'Municipio / vereda', [p.municipio, p.vereda].filter(Boolean).join(' · '));
-    fila(g, 'Mineral', p.mineral);
-    fila(g, 'Método de explotación', p.metodo_explotacion);
-    fila(g, 'Área (ha)', p.area_ha);
-    fila(g, 'Fecha de otorgamiento', p.fecha_otorgamiento);
-    fila(g, 'Estado del título', p.estado_titulo);
-    fila(g, 'Licencia ambiental', [p.estado_licencia, p.fecha_licencia].filter(Boolean).join(' · '));
-    fila(g, 'Expediente ambiental', p.expediente_ambiental);
-    fila(g, 'Autoridad ambiental', p.autoridad_ambiental);
-    fila(g, 'Estudio de impacto (EIA)', p.tiene_eia);
-    fila(g, 'Plan de manejo (PMA)', p.tiene_pma);
-    fila(g, 'Plan de trabajo (PTO)', p.tiene_pto);
-    fila(g, 'Superpuesto con el páramo', p.superpuesto_paramo_pisba == null || p.superpuesto_paramo_pisba === '' ? null :
-      p.superpuesto_paramo_pisba + (p.pct_area_superpuesta != null && p.pct_area_superpuesta !== '' ? ' (' + p.pct_area_superpuesta + ' % del área)' : ''));
-    fila(g, 'Concesión de agua asociada', p.concesion_agua_asociada);
-    fila(g, 'Procesos sancionatorios activos', p.sancionatorios_activos);
-    fila(g, 'Fecha del último acto', p.fecha_ultimo_acto);
-    c.appendChild(g);
-    c.appendChild(el('div', 'seccion', 'De dónde sale este dato'));
-    var f = el('div', 'filas');
-    fila(f, 'Fuente', p.fuente_dato);
-    fila(f, 'Verificado el', p.fecha_verificacion);
-    c.appendChild(f);
-    if (LG.urlSegura(p.link_fuente)) {
-      var a = el('a', 'enlace', 'Ver documento fuente'); a.href = p.link_fuente.trim();
-      a.target = '_blank'; a.rel = 'noopener noreferrer'; c.appendChild(a);
-    }
-  }
-
-  function abrirReporte(r) {
-    var p = r.p, cat = catPrincipal(p);
-    map.setView([r.lat, r.lon], Math.max(map.getZoom(), 14));
-    var c = mostrarDetalle('Reporte comunitario', p.tipos_texto || cat.nombre);
-    if (p.ubicacion === 'generalizada') {
-      c.appendChild(el('p', 'nota', 'La persona que reportó pidió no mostrar el punto exacto. El mapa muestra el centro de la vereda.'));
-    }
-    if (p.fotos && p.fotos.length) {
-      p.fotos.filter(LG.rutaFotoSegura).forEach(function (src) {
-        var im = el('img', 'foto'); im.src = src; im.alt = 'Foto del reporte'; im.loading = 'lazy'; c.appendChild(im);
+  function cargarReportes() {
+    return cargarJSON("data/reportes_publicos.geojson").then(function (g) {
+      if (!g || !g.features) return;
+      g.features.forEach(function (f) {
+        if (!f.geometry || f.geometry.type !== "Point") return;
+        var p = f.properties || {}, c = catPorId[(p.tipos || [])[0]] || catPorId.otro;
+        var ll = [f.geometry.coordinates[1], f.geometry.coordinates[0]];
+        var m = L.marker(ll, { icon: pin(c.icono, c.color, p.ubicacion === "generalizada"), title: p.tipos_texto || "Denuncia", keyboard: true });
+        m.bindPopup(function () { return fichaReporte(p); });
+        reportes.push({ p: p, marker: m, ll: ll });
+        (p.tipos || []).forEach(function (t) { if (cuentas[t]) cuentas[t].n++; });
       });
-    }
-    var g = el('div', 'filas');
-    fila(g, 'Fecha del hecho', p.fecha);
-    fila(g, 'Municipio', p.municipio);
-    fila(g, 'Vereda', p.vereda);
-    if (p.tipo_otro) fila(g, 'Otro tipo (descrito)', p.tipo_otro);
-    fila(g, 'Título minero asociado', p.titulo_asociado);
-    c.appendChild(g);
-    if (p.descripcion) {
-      c.appendChild(el('div', 'seccion', 'Lo que se observó'));
-      c.appendChild(el('p', 'texto', p.descripcion));
-    }
-    c.appendChild(el('div', 'seccion', 'Notificación a entidades'));
-    var n = el('div', 'filas');
-    fila(n, '¿Se notificó?', p.notificado);
-    if (p.notificado === 'Sí') {
-      fila(n, 'Entidades', p.entidades && p.entidades.join(', '));
-      fila(n, 'Fecha', p.fecha_notificacion);
-      fila(n, 'Respuesta', p.respuesta);
-    }
-    c.appendChild(n);
-    if (p.ph != null || p.turbidez_ntu != null || p.conductividad_us != null) {
-      c.appendChild(el('div', 'seccion', 'Medidas del agua'));
-      var w = el('div', 'filas');
-      fila(w, 'pH', p.ph); fila(w, 'Turbidez (NTU)', p.turbidez_ntu); fila(w, 'Conductividad (µS/cm)', p.conductividad_us);
-      c.appendChild(w);
-    }
+      Object.keys(cuentas).forEach(function (id) { cuentas[id].span.textContent = cuentas[id].n; });
+      var sel = $("muni"), vistos = {};
+      reportes.forEach(function (r) { if (r.p.municipio) vistos[r.p.municipio] = 1; });
+      Object.keys(vistos).sort().forEach(function (m) { sel.appendChild(el("option", { value: m, text: m })); });
+    });
   }
 
-  /* ---------- CERCA DE MÍ ---------- */
-  $('btn-cerca').addEventListener('click', function () {
-    var msg = $('msg-cerca');
-    if (!navigator.geolocation) { msg.textContent = 'Este navegador no permite usar la ubicación.'; return; }
-    msg.textContent = 'Buscando su ubicación…';
-    navigator.geolocation.getCurrentPosition(function (pos) {
-      state.user = [pos.coords.latitude, pos.coords.longitude];
-      if (userMarker) map.removeLayer(userMarker);
-      userMarker = L.circleMarker(state.user, { radius: 8, color: '#fff', weight: 2, fillColor: '#1565C0', fillOpacity: 1 }).addTo(map);
-      map.setView(state.user, 13);
-      cerrarDetalle(); setTab('reportes'); render();
-      msg.textContent = 'Reportes ordenados del más cercano al más lejano. Su ubicación no sale de su teléfono.';
-    }, function () {
-      msg.textContent = 'No se pudo obtener su ubicación. Revise que el permiso esté activado.';
-    }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
+  /* ---------------- Menú de capas ---------------- */
+  function construirMenu() {
+    var cont = $("menu-capas");
+    [1, 2, 3].forEach(function (g) {
+      var G = window.GRUPOS[g];
+      var det = el("details", { class: "grupo" }); det.open = (g !== 2);
+      det.appendChild(el("summary", { text: G.nombre }));
+      det.appendChild(el("p", { class: "nota", text: G.nota }));
+      var lista = el("div", { class: "lista" });
+
+
+      window.CAPAS.filter(function (d) { return d.grupo === g; }).forEach(function (def) {
+        estado[def.id] = { def: def };
+        var chk = el("input", { type: "checkbox" });
+        var muestra = el("span", { class: "muestra" });
+        muestra.style.borderColor = (def.estilo || {}).color || "#666";
+        muestra.style.background = ((def.estilo || {}).fillOpacity > 0.15 && !def.icono) ? def.estilo.fillColor : "transparent";
+        var item = el("div", { class: "item" }, [el("label", {}, [chk, muestra, el("span", { text: def.nombre })]), el("small", {})]);
+        chk.addEventListener("change", function () { encender(def, chk.checked, item, chk); });
+        lista.appendChild(item);
+        if (def.encendida) { chk.checked = true; encender(def, true, item, chk); }
+      });
+
+      if (g === 3) {
+        lista.appendChild(el("div", { class: "subtitulo", text: "Denuncias de la comunidad (filtro por ícono)" }));
+        var bt = el("div", { class: "fila-botones" });
+        var bTodas = el("button", { type: "button", class: "btn claro", text: "Todas" });
+        var bNinguna = el("button", { type: "button", class: "btn claro", text: "Ninguna" });
+        bt.appendChild(bTodas); bt.appendChild(bNinguna); lista.appendChild(bt);
+        var checks = {};
+        CATS.forEach(function (c) {
+          var inp = el("input", { type: "checkbox" }); inp.checked = activas.has(c.id); checks[c.id] = inp;
+          var span = el("span", { class: "cuenta", text: "0" }); cuentas[c.id] = { n: 0, span: span };
+          inp.addEventListener("change", function () { if (inp.checked) activas.add(c.id); else activas.delete(c.id); refrescar(); });
+          lista.appendChild(el("div", { class: "item" }, [el("label", {}, [inp, chip(c), el("span", { text: c.nombre })]), span]));
+        });
+        function marcarTodas(v) { CATS.forEach(function (c) { checks[c.id].checked = v; if (v) activas.add(c.id); else activas.delete(c.id); }); refrescar(); }
+        bTodas.addEventListener("click", function () { marcarTodas(true); });
+        bNinguna.addEventListener("click", function () { marcarTodas(false); });
+        menu.checks = checks;
+      }
+      det.appendChild(lista); cont.appendChild(det);
+    });
+  }
+  var menu = {};
+
+  /* ---------------- Búsqueda ---------------- */
+  function mensaje(t) { $("msg").textContent = t; }
+
+  function buscarTitulos(q) {
+    var defs = window.CAPAS.filter(function (d) { return d.ficha === "titulo"; });
+    return Promise.all(defs.map(cargarCapa)).then(function (sts) {
+      var hallados = [];
+      sts.forEach(function (s) {
+        if (!s.listo) return;
+        s.layer.eachLayer(function (l) { if (Lg.coincideTitulo(l.feature.properties, q)) hallados.push({ l: l, s: s }); });
+      });
+      return hallados;
+    });
+  }
+
+  function hacerBusqueda(q) {
+    q = q.trim();
+    if (!q) { limpiarBusqueda(); return; }
+    busqueda.q = q; busqueda.cats = Lg.categoriasDeBusqueda(q, SIN, CATS);
+    var n = refrescar();
+    buscarTitulos(q).then(function (h) {
+      var partes = [];
+      if (h.length) {
+        var primero = h[0];
+        if (!map.hasLayer(primero.s.layer)) primero.s.layer.addTo(map);
+        map.fitBounds(primero.l.getBounds(), { maxZoom: 15 });
+        primero.l.openPopup();
+        partes.push(h.length + " título(s) minero(s)");
+      }
+      partes.push(n + " denuncia(s)");
+      mensaje("Resultados: " + partes.join(" y ") + ".");
+      if (!h.length && n) {
+        var pts = reportes.filter(function (r) { return visible(r.p); }).map(function (r) { return r.ll; });
+        if (pts.length) map.fitBounds(L.latLngBounds(pts), { maxZoom: 15, padding: [30, 30] });
+      }
+      if (!h.length && !n) mensaje("No encontramos nada con \"" + q + "\". Prueba con otra palabra.");
+    });
+  }
+  function limpiarBusqueda() { busqueda.q = ""; busqueda.cats = new Set(); busqueda.muni = ""; $("muni").value = ""; $("q").value = ""; refrescar(); mensaje(""); }
+
+  $("form-buscar").addEventListener("submit", function (e) { e.preventDefault(); hacerBusqueda($("q").value); if (window.innerWidth <= 760) cerrarPanel(); });
+  $("btn-limpiar").addEventListener("click", limpiarBusqueda);
+  $("muni").addEventListener("change", function () {
+    busqueda.muni = $("muni").value; var n = refrescar();
+    mensaje(busqueda.muni ? n + " denuncia(s) en " + busqueda.muni + "." : "");
+    var pts = reportes.filter(function (r) { return visible(r.p); }).map(function (r) { return r.ll; });
+    if (busqueda.muni && pts.length) map.fitBounds(L.latLngBounds(pts), { maxZoom: 14, padding: [30, 30] });
   });
 
-  /* ---------- BOTÓN KOBO ---------- */
-  (function () {
-    var a = $('btn-kobo');
-    if (LG.urlSegura(CFG.KOBO_FORM_URL)) {
-      a.href = CFG.KOBO_FORM_URL; a.target = '_blank'; a.rel = 'noopener noreferrer';
-    } else {
-      a.removeAttribute('href'); a.setAttribute('aria-disabled', 'true'); a.classList.add('apagado');
-      a.title = 'El formulario aún no está conectado';
-    }
-  })();
+  /* ---------------- Cerca de mí ---------------- */
+  var marcaUsuario = null;
+  $("btn-cerca").addEventListener("click", function () {
+    if (!navigator.geolocation) { mensaje("Tu navegador no permite usar la ubicación."); return; }
+    mensaje("Buscando tu ubicación…");
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      var lat = pos.coords.latitude, lon = pos.coords.longitude;
+      if (marcaUsuario) map.removeLayer(marcaUsuario);
+      marcaUsuario = L.marker([lat, lon], { icon: L.divIcon({ html: el("div", { class: "pin-usuario" }), className: "pin-wrap", iconSize: [16, 16] }), title: "Tu ubicación" }).addTo(map);
+      var mejor = null;
+      reportes.forEach(function (r) {
+        if (!visible(r.p)) return;
+        var d = Lg.distanciaM(lat, lon, r.ll[0], r.ll[1]);
+        if (!mejor || d < mejor.d) mejor = { d: d, r: r };
+      });
+      if (mejor && mejor.d < 50000) {
+        map.fitBounds(L.latLngBounds([[lat, lon], mejor.r.ll]), { maxZoom: 16, padding: [40, 40] });
+        mensaje("La denuncia más cercana está a " + Lg.formatoDist(mejor.d) + ".");
+      } else { map.setView([lat, lon], 13); mensaje(mejor ? "No hay denuncias a menos de 50 km." : "No hay denuncias visibles."); }
+      if (window.innerWidth <= 760) cerrarPanel();
+    }, function () { mensaje("No pudimos obtener tu ubicación. Revisa el permiso del navegador."); }, { enableHighAccuracy: true, timeout: 15000 });
+  });
 
-  window.addEventListener('resize', function () { map.invalidateSize(); });
-  botonesCategorias();
-  setTab('mineria');
+  /* ---------------- Pestañas y panel (celular) ---------------- */
+  function abrirPanel() { $("panel").classList.add("abierto"); $("btn-panel").classList.add("abierto"); }
+  function cerrarPanel() { $("panel").classList.remove("abierto"); $("btn-panel").classList.remove("abierto"); }
+  $("btn-panel").addEventListener("click", abrirPanel);
+  $("cerrar-panel").addEventListener("click", cerrarPanel);
+  if (window.innerWidth <= 760) cerrarPanel();
+
+  function mostrarVista(v) {
+    ["geovisor", "denuncia", "informe"].forEach(function (x) { $("vista-" + x).hidden = (x !== v); });
+    Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (b) { b.setAttribute("aria-selected", b.dataset.vista === v ? "true" : "false"); });
+    if (v === "geovisor") setTimeout(function () { map.invalidateSize(); }, 50);
+    if (v === "informe") renderInforme();
+  }
+  Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (b) { b.addEventListener("click", function () { mostrarVista(b.dataset.vista); }); });
+
+  /* ---------------- Denuncia (enlace al formulario) ---------------- */
+  var urlKobo = Lg.urlSegura(C.KOBO_FORM_URL);
+  var a = $("enlace-kobo");
+  if (urlKobo) a.href = urlKobo; else { a.setAttribute("aria-disabled", "true"); $("nota-kobo").hidden = false; }
+  var correo = $("enlace-correo"); correo.textContent = C.CORREO; correo.href = "mailto:" + C.CORREO;
+
+  /* ---------------- Informe ---------------- */
+  var titulosGeom = null;
+  function renderInforme() {
+    var cont = $("informe"); cont.textContent = "";
+    cont.appendChild(el("h1", { text: "Informe de denuncias" }));
+    cont.appendChild(el("p", { text: "Resumen de las denuncias que la comunidad ha enviado y que el equipo revisó y aprobó para publicar." }));
+    var total = reportes.length;
+    var t = el("div", { class: "numero total" }, [el("b", { text: String(total) }), el("span", { text: "denuncias publicadas" })]);
+    cont.appendChild(el("div", { class: "numeros" }, [t]));
+
+    cont.appendChild(el("h2", { text: "Por tipo de afectación" }));
+    var g = el("div", { class: "numeros" });
+    CATS.forEach(function (c) {
+      var n = reportes.filter(function (r) { return (r.p.tipos || []).indexOf(c.id) !== -1; }).length;
+      var enl = el("a", { class: "numero", href: "#" }, [chip(c), el("b", { text: String(n) }), el("span", { text: c.nombre })]);
+      enl.addEventListener("click", function (e) {
+        e.preventDefault(); activas.clear(); activas.add(c.id);
+        Object.keys(menu.checks).forEach(function (k) { menu.checks[k].checked = (k === c.id); });
+        refrescar(); mostrarVista("geovisor");
+      });
+      g.appendChild(enl);
+    });
+    cont.appendChild(g);
+
+    function barras(titulo, mapa, clase) {
+      cont.appendChild(el("h2", { text: titulo }));
+      var keys = Object.keys(mapa).sort(); if (!keys.length) { cont.appendChild(el("p", { class: "nota-pie", text: "Aún no hay datos." })); return; }
+      var max = Math.max.apply(null, keys.map(function (k) { return mapa[k]; }));
+      var box = el("div", { class: "barras" });
+      keys.forEach(function (k) {
+        var b = el("div", { class: "b " + (clase || "") }); b.style.width = Math.max(4, Math.round(100 * mapa[k] / max)) + "%";
+        box.appendChild(el("span", { text: k })); box.appendChild(el("div", {}, [b])); box.appendChild(el("b", { text: String(mapa[k]) }));
+      });
+      cont.appendChild(box);
+    }
+    var porMuni = {}, porMes = {};
+    reportes.forEach(function (r) {
+      var m = r.p.municipio || "Sin dato"; porMuni[m] = (porMuni[m] || 0) + 1;
+      if (r.p.fecha) { var k = r.p.fecha.slice(0, 7); porMes[k] = (porMes[k] || 0) + 1; }
+    });
+    barras("Por municipio", porMuni); barras("Por mes (fecha del hecho)", porMes, "v");
+
+    var defT = window.CAPAS.filter(function (d) { return d.ficha === "titulo"; })[0];
+    cargarCapa(defT).then(function (s) {
+      if (!s.listo) return;
+      var dentro = reportes.filter(function (r) {
+        if (r.p.ubicacion !== "exacta") return false;
+        return s.datos.features.some(function (f) { return Lg.puntoEnGeometria(r.ll[1], r.ll[0], f.geometry); });
+      }).length;
+      var exactas = reportes.filter(function (r) { return r.p.ubicacion === "exacta"; }).length;
+      cont.appendChild(el("h2", { text: "Denuncias y títulos mineros" }));
+      cont.appendChild(el("p", { text: dentro + " de " + exactas + " denuncias con ubicación exacta están dentro de un título minero vigente." }));
+    });
+    cont.appendChild(el("p", { class: "nota-pie", text: "Solo se cuentan las denuncias aprobadas y autorizadas para publicar. Las de ubicación aproximada o reservada no se usan en el cruce con títulos." }));
+  }
+
+  /* ---------------- Arranque ---------------- */
+  construirMenu();
+  cargarReportes().then(function () {
+    var params = new URLSearchParams(location.search), cat = params.get("cat");
+    if (cat && catPorId[cat]) {
+      activas.clear(); activas.add(cat);
+      Object.keys(menu.checks).forEach(function (k) { menu.checks[k].checked = (k === cat); });
+    }
+    refrescar();
+    if (params.get("vista") === "informe" || params.get("vista") === "denuncia") mostrarVista(params.get("vista"));
+  });
 })();

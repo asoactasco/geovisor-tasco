@@ -102,7 +102,7 @@ RESPUESTAS = {
 }
 
 # Campos privados: NUNCA se publican. Se usan solo para detectar fugas
-# (si su contenido aparece copiado en un campo publico, el reporte se descarta).
+# (si su contenido aparece en un texto publico, se TAPA con [dato omitido]).
 # Cada tupla es (grupo, campo) tal como los escribe Kobo: "grupo/campo".
 CAMPOS_PRIVADOS = [
     ("grp_reportante", "reportante_nombre"),
@@ -115,6 +115,10 @@ CAMPOS_PRIVADOS = [
 RE_TELEFONO = re.compile(r"(?<!\d)(?:\+?57[\s-]?)?3\d{2}[\s-]?\d{3}[\s-]?\d{4}(?!\d)")
 # Coordenadas con 4 o mas decimales escritas en textos libres (ej. 5.9083).
 RE_COORDENADA = re.compile(r"\d{1,3}[.,]\d{4,}")
+# Correos y numeros largos (cedulas, telefonos fijos u otros) escritos en textos libres.
+RE_CORREO = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+RE_NUMERO_LARGO = re.compile(r"(?<!\d)\d(?:[\s.\-]?\d){6,}(?!\d)")
+MARCA_OCULTO = "[dato omitido]"
 
 
 # ======================================================================
@@ -130,6 +134,34 @@ def valor(r, grupo, campo):
     if isinstance(v, str):
         v = v.strip()
     return v if v not in ("", None) else None
+
+
+def ocultar(txt, secretos, quitar_coordenadas):
+    """Reemplaza por [dato omitido] los datos personales de un texto libre.
+    No bloquea el reporte: solo tapa el dato. Devuelve (texto_limpio, cuantos_cambios)."""
+    if not isinstance(txt, str) or not txt:
+        return txt, 0
+    n = 0
+    palabras = set()
+    for sec in secretos:
+        sec = sec.strip()
+        if len(sec) >= 3:
+            palabras.add(sec)
+            for w in re.split(r"[\s,;/]+", sec):      # nombre y apellidos por separado
+                if len(w) >= 4:
+                    palabras.add(w)
+    txt, k = RE_CORREO.subn(MARCA_OCULTO, txt)        # correos primero (pueden contener el nombre)
+    n += k
+    for w in sorted(palabras, key=len, reverse=True):  # los mas largos primero
+        txt, k = re.subn(re.escape(w), MARCA_OCULTO, txt, flags=re.IGNORECASE)
+        n += k
+    patrones = [RE_TELEFONO, RE_NUMERO_LARGO]
+    if quitar_coordenadas:
+        patrones.append(RE_COORDENADA)
+    for pat in patrones:
+        txt, k = pat.subn(MARCA_OCULTO, txt)
+        n += k
+    return txt, n
 
 
 def texto(v, maximo=MAX_TEXTO):
@@ -365,12 +397,21 @@ def procesar(r, veredas):
     }
     props = {k: v for k, v in props.items() if v not in (None, "", [])}
 
-    # 5) Revision anti-fuga sobre lo que se va a publicar
+    # 5) Ocultar datos personales en los textos libres (NO se bloquea el reporte)
+    secretos = [str(valor(r, g, c)) for g, c in CAMPOS_PRIVADOS if valor(r, g, c)]
+    secretos.append(str(r.get("_submitted_by") or ""))
+    ocultados = 0
+    for campo in ("descripcion", "tipo_otro", "titulo_asociado", "vereda"):
+        if campo in props:
+            props[campo], k = ocultar(props[campo], secretos, consent == "generalizada")
+            ocultados += k
+    if ocultados:
+        AVISOS["_ocultados"] += 1
+
+    # 6) Revision anti-fuga final (red de seguridad: si algo se escapo, se omite)
     publicado = json.dumps(props, ensure_ascii=False)
     publicado_min = publicado.lower()
-    secretos = [str(valor(r, g, c)).lower() for g, c in CAMPOS_PRIVADOS if valor(r, g, c)]
-    secretos.append(str(r.get("_submitted_by") or "").lower())
-    for s in secretos:
+    for s in [x.lower() for x in secretos]:
         if len(s) >= 4 and s in publicado_min:
             return None, "REVISAR_dato_privado_copiado_en_texto"
     textos_libres = " ".join(str(props.get(k, "")) for k in ("descripcion", "tipo_otro", "titulo_asociado"))
@@ -447,6 +488,9 @@ def main():
     print(f"Reportes recibidos: {len(registros)} | publicados: {len(features)} | omitidos: {sum(omitidos.values())}")
     for motivo, n in sorted(omitidos.items()):
         print(f"   - {motivo}: {n}")
+    n_oc = AVISOS.pop("_ocultados", 0)
+    if n_oc:
+        print(f"   >> {n_oc} reporte(s) publicados con datos personales TAPADOS en el texto ([dato omitido]).")
     for campo, n in sorted(AVISOS.items()):
         print(f"   >> AVISO: {n} reporte(s) con una opcion nueva de '{campo}' que el script no conoce. "
               "Actualice las listas MUNICIPIOS / TIPOS en scripts/anonimizar.py.")
