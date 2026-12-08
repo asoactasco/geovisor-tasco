@@ -1,0 +1,59 @@
+# Robot que actualiza el mapa con los reportes aprobados de Kobo.
+# Se ejecuta solo todos los días y también a mano (pestaña Actions -> Run workflow).
+# Guarda su resultado dentro de la carpeta "mapa" (mapa/data/...).
+name: Actualizar reportes públicos
+
+on:
+  schedule:
+    - cron: "17 9 * * *"      # 9:17 UTC = 4:17 a. m. en Colombia
+  workflow_dispatch:
+
+permissions:
+  contents: write              # necesario para guardar el archivo actualizado
+
+concurrency:
+  group: actualizar-reportes
+  cancel-in-progress: false
+
+jobs:
+  actualizar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v4
+
+      - name: Instalar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar librerías
+        run: pip install requests shapely pillow
+
+      - name: Generar datos públicos (filtro de seguridad)
+        env:
+          KOBO_TOKEN: ${{ secrets.KOBO_TOKEN }}
+          KOBO_ASSET_UID: ${{ secrets.KOBO_ASSET_UID }}
+          # Si la cuenta del cliente está en otro servidor, cambie esta dirección.
+          KOBO_SERVER: https://kf.kobotoolbox.org
+          # "0" = no se publican fotos. Cambiar a "1" solo si el cliente lo decide por escrito.
+          PUBLICAR_FOTOS: "0"
+        run: >
+          python scripts/anonimizar.py
+          --veredas mapa/data/veredas.geojson
+          --salida mapa/data/reportes_publicos.geojson
+          --fotos-dir mapa/data/fotos
+
+      - name: Guardar cambios (solo si hubo)
+        run: |
+          mkdir -p mapa/data/fotos
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add mapa/data/reportes_publicos.geojson mapa/data/fotos
+          if git diff --cached --quiet; then
+            echo "Sin cambios: no se guarda nada."
+          else
+            git commit -m "Actualizar reportes públicos"
+            git pull --rebase
+            git push
+          fi

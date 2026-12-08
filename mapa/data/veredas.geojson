@@ -1,0 +1,17 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": { "NOMBRE_VER": "Vereda Prueba Poligono" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [-72.7891, 5.8984], [-72.7391, 5.8984],
+          [-72.7391, 5.9384], [-72.7891, 5.9384],
+          [-72.7891, 5.8984]
+        ]]
+      }
+    }
+  ]
+}
