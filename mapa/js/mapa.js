@@ -88,23 +88,29 @@
   }
 
   function bonito(k) { var t = String(k).replace(/_/g, " "); return t.charAt(0).toUpperCase() + t.slice(1); }
+  function valorBonito(k, v) {
+    if (/^fecha/.test(k) && typeof v === "string") return v.slice(0, 10).replace(/\//g, "-");
+    if (typeof v === "number") return String(Math.round(v * 100) / 100).replace(".", ",");
+    return String(v).slice(0, 240);
+  }
   function fichaGenerica(p, def) {
     var f = el("div", { class: "ficha" });
-    var tit = p.expediente || p.placa || p.codigo || p.titulo || p.nombre || p.NOMBRE || def.nombre;
+    p = p || {};
+    var tit = p.nombre || p.expediente || p.NOMBRE_VER || def.nombre;
     f.appendChild(el("h3", { text: String(tit) }));
     f.appendChild(el("div", { class: "meta", text: def.nombre }));
-    var dl = el("dl"), n = 0;
-    Object.keys(p || {}).forEach(function (k) {
-      var v = p[k];
-      if (n >= 16 || v == null || v === "" || typeof v === "object") return;
-      var dd;
-      var u = typeof v === "string" ? Lg.urlSegura(v) : null;
-      dl.appendChild(el("dt", { text: (window.ETIQUETAS || {})[k.toLowerCase()] || bonito(k) }));
+    var dl = el("dl");
+    var campos = def.campos || Object.keys(p).slice(0, 16).map(function (k) { return [k, (window.ETIQUETAS || {})[k.toLowerCase()] || bonito(k)]; });
+    campos.forEach(function (c) {
+      var v = p[c[0]];
+      if (v == null || v === "" || typeof v === "object") return;
+      dl.appendChild(el("dt", { text: c[1] }));
+      var u = typeof v === "string" ? Lg.urlSegura(v) : null, dd;
       if (u) { dd = el("dd"); dd.appendChild(el("a", { href: u, target: "_blank", rel: "noopener noreferrer", text: "Abrir enlace" })); }
-      else dd = el("dd", { text: String(v).slice(0, 240) });
-      dl.appendChild(dd); n++;
+      else dd = el("dd", { text: valorBonito(c[0], v) });
+      dl.appendChild(dd);
     });
-    f.appendChild(dl);
+    if (dl.children.length) f.appendChild(dl);
     return f;
   }
 
@@ -119,7 +125,14 @@
       s.datos = g;
       s.layer = L.geoJSON(g, {
         pane: "capa" + def.grupo,
-        style: function () { return def.estilo; },
+        style: function (f) {
+          var e = Object.assign({}, def.estilo || {});
+          if (def.colores) {
+            var c = def.colores.mapa[(f.properties || {})[def.colores.campo]] || def.colores.defecto;
+            e.fillColor = c; if (def.estilo.fillOpacity > 0) e.color = c;
+          }
+          return e;
+        },
         pointToLayer: function (f, ll) { return L.marker(ll, { icon: pin(def.icono || "📍", (def.estilo || {}).color) }); },
         onEachFeature: function (f, l) { l.bindPopup(function () { return fichaGenerica(f.properties, def); }); }
       });
@@ -192,6 +205,7 @@
 
       window.CAPAS.filter(function (d) { return d.grupo === g; }).forEach(function (def) {
         estado[def.id] = { def: def };
+        if (def.sub) lista.appendChild(el("div", { class: "subtitulo", text: def.sub }));
         var chk = el("input", { type: "checkbox" });
         var muestra = el("span", { class: "muestra" });
         muestra.style.borderColor = (def.estilo || {}).color || "#666";
@@ -199,6 +213,14 @@
         var item = el("div", { class: "item" }, [el("label", {}, [chk, muestra, el("span", { text: def.nombre })]), el("small", {})]);
         chk.addEventListener("change", function () { encender(def, chk.checked, item, chk); });
         lista.appendChild(item);
+        if (def.colores) {
+          var ley = el("div", { class: "leyenda" });
+          Object.keys(def.colores.mapa).forEach(function (k) {
+            var sw = el("span", { class: "muestra" }); sw.style.background = def.colores.mapa[k]; sw.style.borderColor = def.colores.mapa[k];
+            ley.appendChild(el("span", { class: "ley-item" }, [sw, el("span", { text: k })]));
+          });
+          lista.appendChild(ley);
+        }
         if (def.encendida) { chk.checked = true; encender(def, true, item, chk); }
       });
 
