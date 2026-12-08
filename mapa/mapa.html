@@ -24,6 +24,10 @@
   <div id="mapa" role="application" aria-label="Mapa interactivo"></div>
   <button id="btn-panel" type="button" aria-controls="panel">☰ Capas y búsqueda</button>
   <aside id="panel" class="abierto" aria-label="Capas y búsqueda">
+    <div class="panel-cab">
+      <span>Capas y búsqueda</span>
+      <button id="cerrar-panel" type="button" aria-label="Cerrar el menú">✕</button>
+    </div>
     <form id="form-buscar" class="buscar" role="search">
       <input id="q" type="search" placeholder="Buscar: agua turbia, HDH-151…" aria-label="Buscar por palabra o por expediente" autocomplete="off">
       <button class="btn" type="submit">Buscar</button>
@@ -33,7 +37,6 @@
     <div class="fila-botones">
       <button id="btn-cerca" class="btn claro" type="button">📍 Cerca de mí</button>
       <button id="btn-limpiar" class="btn claro" type="button">Quitar búsqueda</button>
-      <button id="cerrar-panel" class="btn claro" type="button">Cerrar ✕</button>
     </div>
     <div id="msg" class="msg" role="status" aria-live="polite"></div>
     <div id="menu-capas"></div>

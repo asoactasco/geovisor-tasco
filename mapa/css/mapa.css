@@ -98,10 +98,11 @@ details.grupo .nota{font-size:.78rem;color:var(--suave);margin:0 11px 6px}
   #panel.abierto{transform:none}
   #btn-panel{display:block;position:absolute;z-index:650;right:10px;bottom:12px;background:var(--ink);color:#fff;border:0;border-radius:24px;padding:11px 18px;box-shadow:0 2px 8px rgba(0,0,0,.3)}
   #btn-panel.abierto{display:none}
-  #cerrar-panel{display:inline-block}
+  .panel-cab{display:flex;align-items:center;justify-content:space-between;position:sticky;top:-12px;z-index:2;background:#fff;margin:-12px -12px 6px;padding:10px 12px 8px;border-bottom:1px solid var(--linea);font-family:var(--titulos);font-size:1.1rem}
+  #cerrar-panel{width:42px;height:42px;border-radius:50%;border:1px solid var(--aqua);background:var(--mist);color:var(--ink);font-size:1.2rem;line-height:1}
   .leaflet-control-zoom{display:none}
 }
-@media (min-width:761px){#cerrar-panel{display:none}}
+@media (min-width:761px){.panel-cab{display:none}}
 @media (prefers-reduced-motion:reduce){#panel{transition:none}}
 
 /* Botones de fondo sobre el mapa y filtro de municipio */
