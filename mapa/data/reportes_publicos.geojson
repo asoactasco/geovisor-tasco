@@ -1,4 +1,4 @@
-{
+﻿{
  "type": "FeatureCollection",
  "datos_ejemplo": true,
  "features": [
@@ -48,7 +48,7 @@
     "municipio": "Tasco",
     "vereda": "Vereda Ejemplo Uno",
     "tipos": [
-     "apertura_socavon"
+     "mineria_activa"
     ],
     "tipos_texto": "Apertura de socavón / bocamina nueva",
     "fecha": "2026-08-02",
@@ -72,7 +72,7 @@
     "municipio": "Socotá",
     "vereda": "Vereda Ejemplo Dos",
     "tipos": [
-     "sedimentacion_quebrada",
+     "drenajes_acidos",
      "contaminacion_agua"
     ],
     "tipos_texto": "Sedimentación / colmatación de quebrada, Contaminación visible del agua",
@@ -103,7 +103,7 @@
     "municipio": "Tasco",
     "vereda": "Vereda Ejemplo Tres",
     "tipos": [
-     "maquinaria_activa"
+     "escombreras"
     ],
     "tipos_texto": "Maquinaria en operación (fuera de horario o zona autorizada)",
     "fecha": "2026-07-20",
@@ -149,7 +149,7 @@
     "municipio": "Socotá",
     "vereda": "Vereda Ejemplo Dos",
     "tipos": [
-     "tala_paramo"
+     "tala_paramo_subparamo"
     ],
     "tipos_texto": "Tala o remoción de vegetación de páramo",
     "fecha": "2026-06-05",

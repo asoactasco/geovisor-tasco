@@ -63,20 +63,29 @@ MAX_TEXTO = 1500
 MAX_TEXTO_CORTO = 150
 MAX_FOTOS_POR_REPORTE = 6
 
+# Avisos para el equipo (solo conteos, nunca contenido de los reportes: el registro de GitHub es público).
+AVISOS = Counter()
+
 # Valores del formulario -> texto que se muestra en el mapa.
 MUNICIPIOS = {
-    "tasco": "Tasco", "socota": "Socotá", "socha": "Socha", "gameza": "Gámeza",
-    "jerico": "Jericó", "mongua": "Mongua", "chita": "Chita", "otro": "Otro",
+    "tasco": "Tasco", "socota": "Socotá", "socha": "Socha", "paz_del_rio": "Paz de Río",
+    "gameza": "Gámeza", "corrales": "Corrales", "beteitiva": "Betéitiva", "otro": "Otro",
 }
 TIPOS = {
-    "apertura_socavon": "Apertura de socavón / bocamina nueva",
+    "mineria_activa": "Bocamina nueva o activa",
+    "bocamina_huerfana": "Bocamina huérfana (abandonada, sin responsable conocido)",
+    "bocamina_sin_cierre_adecuado": "Bocamina sin cierre adecuado",
+    "contaminacion_agua": "Contaminación visible del agua (color, sedimento, olor)",
     "secamiento_nacimiento": "Secamiento de nacimiento o fuente de agua",
-    "contaminacion_agua": "Contaminación visible del agua",
-    "sedimentacion_quebrada": "Sedimentación / colmatación de quebrada",
+    "drenajes_acidos": "Drenajes ácidos",
+    "tala_paramo_subparamo": "Tala o remoción de vegetación de páramo o subpáramo",
+    "deslizamiento": "Deslizamientos",
+    "escombreras": "Escombreras o botaderos",
     "grietas_vivienda": "Grietas en vivienda o terreno",
-    "maquinaria_activa": "Maquinaria en operación fuera de horario o zona",
-    "tala_paramo": "Tala o remoción de vegetación de páramo",
+    "pto_desecho_minero": "Punto de desechos de minería",
+    "suelo_acido": "Suelos ácidos",
     "ruido_explosiones": "Ruido de explosiones o vibraciones",
+    "cultivos_maderables": "Cultivos maderables de eucalipto o pino",
     "otro": "Otro",
 }
 ENTIDADES = {
@@ -321,13 +330,24 @@ def procesar(r, veredas):
         vereda_pub = texto(valor(r, "grp_ubicacion", "vereda"), MAX_TEXTO_CORTO)
 
     # 4) Campos publicos (lista blanca)
-    tipos = [t for t in lista(valor(r, "grp_evento", "tipo_afectacion")) if t in TIPOS]
+    muni_raw = valor(r, "grp_ubicacion", "municipio")
+    municipio_pub = MUNICIPIOS.get(muni_raw)
+    if muni_raw and municipio_pub is None:
+        AVISOS["municipio"] += 1
+    tipos = []
+    for t in lista(valor(r, "grp_evento", "tipo_afectacion")):
+        if t in TIPOS:
+            tipos.append(t)
+        else:                       # opcion nueva del formulario que el script aun no conoce
+            AVISOS["tipo_afectacion"] += 1
+            if "otro" not in tipos:
+                tipos.append("otro")
     fecha_evento = valor(r, "grp_evento", "fecha_hora_evento")
     notif = valor(r, "grp_notificacion", "notificacion_previa")
     props = {
         "id": id_publico(r),
         "ubicacion": consent,
-        "municipio": MUNICIPIOS.get(valor(r, "grp_ubicacion", "municipio")),
+        "municipio": municipio_pub,
         "vereda": vereda_pub,
         "tipos": tipos,
         "tipos_texto": ", ".join(TIPOS[t] for t in tipos),
@@ -427,6 +447,9 @@ def main():
     print(f"Reportes recibidos: {len(registros)} | publicados: {len(features)} | omitidos: {sum(omitidos.values())}")
     for motivo, n in sorted(omitidos.items()):
         print(f"   - {motivo}: {n}")
+    for campo, n in sorted(AVISOS.items()):
+        print(f"   >> AVISO: {n} reporte(s) con una opcion nueva de '{campo}' que el script no conoce. "
+              "Actualice las listas MUNICIPIOS / TIPOS en scripts/anonimizar.py.")
     if any(m.startswith("REVISAR") for m in omitidos):
         print("   >> Hay reportes marcados REVISAR: alguien del equipo debe leerlos y corregir el texto en Kobo.")
 
