@@ -53,6 +53,32 @@
   function ajustarIconos() { $("mapa").style.setProperty("--isz", Lg.tamanoIcono(map.getZoom(), 16, 30) + "px"); }
   map.on("zoomend", ajustarIconos); ajustarIconos();
 
+  /* Rayados de QGIS: se definen una vez y las capas los usan como relleno */
+  (function () {
+    var NS = "http://www.w3.org/2000/svg";
+    var svg = document.createElementNS(NS, "svg"); svg.setAttribute("width", "0"); svg.setAttribute("height", "0");
+    svg.style.position = "absolute"; svg.setAttribute("aria-hidden", "true");
+    var defs = document.createElementNS(NS, "defs"); svg.appendChild(defs);
+    function n(tag, a, padre) { var e = document.createElementNS(NS, tag); Object.keys(a).forEach(function (k) { e.setAttribute(k, a[k]); }); if (padre) padre.appendChild(e); return e; }
+    var P = window.PATRONES || {};
+    Object.keys(P).forEach(function (id) {
+      var d = P[id], t = d.tam;
+      var pat = n("pattern", { id: "pat-" + id, patternUnits: "userSpaceOnUse", width: t, height: t }, defs);
+      if (d.giro) pat.setAttribute("patternTransform", "rotate(" + d.giro + ")");
+      if (d.fondo) n("rect", { width: t, height: t, fill: d.fondo, "fill-opacity": d.fondoOp == null ? 1 : d.fondoOp }, pat);
+      if (d.lineas) n("line", { x1: 0, y1: 0, x2: 0, y2: t, stroke: d.lineas.color, "stroke-width": d.lineas.ancho }, pat);
+      if (d.puntos) n("circle", { cx: t / 2, cy: t / 2, r: d.puntos.r, fill: d.puntos.color }, pat);
+    });
+    document.body.appendChild(svg);
+  })();
+
+  /* Etiquetas y capas que solo se ven al acercar: el mapa recibe una clase según el zoom */
+  function claseZoom() {
+    var z = map.getZoom(), c = $("mapa").classList;
+    [12, 13, 14].forEach(function (m) { c.toggle("zoom-" + m, z >= m); });
+  }
+  map.on("zoomend", claseZoom); claseZoom();
+
   function pin(icono, color, aprox) {
     var d = el("div", { class: "pin" + (aprox ? " aprox" : "") });
     d.style.background = color || "#3F7A7C";
@@ -120,7 +146,48 @@
   }
 
   /* ---------------- Capas de QGIS (se cargan al encenderlas) ---------------- */
-  var estado = {};        // id -> { def, layer, datos, listo, fallo }
+  var estado = {};        // id -> { def, layer, datos, listo, fallo, quiere }
+
+  /* Íconos de tamaño fijo en píxeles (como en QGIS): no crecen ni tapan la pantalla al acercar */
+  function marcadorIcono(m) {
+    var d = el("div", { class: "mk" });
+    if (m.circulos) {
+      m.circulos.forEach(function (c) {
+        var o = el("span", { class: "mk-c" });
+        o.style.width = o.style.height = c.d + "px"; o.style.background = c.fill;
+        if (c.borde) o.style.border = (c.bw || 1) + "px solid " + c.borde;
+        d.appendChild(o);
+      });
+      if (m.op != null) d.style.opacity = m.op;
+      return L.divIcon({ html: d, className: "pin-wrap", iconSize: [0, 0] });
+    }
+    var img = el("img", { src: m.svg, alt: "" }); img.style.width = m.ancho + "px"; d.appendChild(img);
+    if (m.texto) { var t = el("span", { class: "mk-t", text: m.texto }); t.style.color = m.textoColor || "#000"; d.appendChild(t); }
+    return L.divIcon({ html: d, className: "pin-wrap", iconSize: [0, 0] });
+  }
+  function aplicaPatron(e) {
+    var o = Object.assign({}, e);
+    if (o.patron) { o.fillColor = "url(#pat-" + o.patron + ")"; }
+    delete o.patron; delete o.m;
+    return o;
+  }
+  /* Devuelve la lista de estilos (uno por "capa de dibujo") o null si el objeto no se muestra */
+  function estilosDe(def, p) {
+    var base = def.estilo || {};
+    if (!def.por) return [aplicaPatron(base)];
+    var ent = def.por.mapa[String((p || {})[def.por.campo])];
+    if (!ent) {
+      if (def.por.ocultarOtros) return null;
+      return [aplicaPatron(Object.assign({}, base, def.por.defecto || {}))];
+    }
+    var e = ent.estilo || {};
+    return (Array.isArray(e) ? e : [e]).map(function (x) { return aplicaPatron(Object.assign({}, base, x)); });
+  }
+  function marcadorDe(def, p) {
+    if (def.por) { var ent = def.por.mapa[String((p || {})[def.por.campo])]; return ent && ent.marcador; }
+    return def.marcador;
+  }
+
   function cargarCapa(def) {
     var s = estado[def.id];
     if (s.listo || s.fallo) return Promise.resolve(s);
@@ -128,34 +195,83 @@
     s.promesa = cargarJSON(def.archivo).then(function (g) {
       if (!g || !g.features) { s.fallo = true; return s; }
       s.datos = g;
-      s.layer = L.geoJSON(g, {
-        pane: "capa" + def.grupo,
-        style: function (f) {
-          var e = Object.assign({}, def.estilo || {});
-          if (def.colores) {
-            var c = def.colores.mapa[(f.properties || {})[def.colores.campo]] || def.colores.defecto;
-            e.fillColor = c; if (def.estilo.fillOpacity > 0) e.color = c;
+      var esPunto = g.features.length && /Point/.test(g.features[0].geometry.type);
+      var fs = g.features.map(function (f) { return { f: f, st: esPunto ? [null] : estilosDe(def, f.properties) }; });
+      var n = 1; fs.forEach(function (x) { if (x.st && x.st.length > n) n = x.st.length; });
+      var capas = [];
+      for (var i = 0; i < n; i++) (function (i) {
+        var feats = fs.filter(function (x) { return esPunto ? !!marcadorDe(def, x.f.properties) : (x.st && x.st[i]); });
+        var datosI = { type: "FeatureCollection", features: feats.map(function (x) { return x.f; }) };
+        var porFeat = new Map(); feats.forEach(function (x) { porFeat.set(x.f, x.st); });
+        capas.push(L.geoJSON(datosI, {
+          pane: "capa" + def.grupo,
+          style: function (f) { var st = porFeat.get(f); return st && st[i]; },
+          pointToLayer: function (f, ll) { return L.marker(ll, { icon: marcadorIcono(marcadorDe(def, f.properties)), keyboard: false }); },
+          onEachFeature: function (f, l) {
+            l.bindPopup(function () { return fichaGenerica(f.properties, def); }, opcionesPopup());
+            if (def.linea && l.options) l._w0 = l.options.weight;
+            var e = def.etiqueta, t = e && f.properties && f.properties[e.campo];
+            if (t && t !== "Nacedero") {
+              var txt = el("span", { text: String(t) }); txt.style.color = e.color || "#000"; txt.style.fontSize = (e.px || 10) + "px";
+              l.bindTooltip(txt, { permanent: true, direction: esPunto ? "right" : "center", offset: esPunto ? [14, 0] : [0, 0], opacity: 1, className: "etq etq-" + (e.minZoom || 13) });
+            }
           }
-          return e;
-        },
-        pointToLayer: function (f, ll) { return L.marker(ll, { icon: pin(def.icono || "📍", (def.estilo || {}).color) }); },
-        onEachFeature: function (f, l) { l.bindPopup(function () { return fichaGenerica(f.properties, def); }, opcionesPopup()); }
-      });
+        }));
+      })(i);
+      s.layer = capas.length === 1 ? capas[0] : L.featureGroup(capas);
       s.listo = true; return s;
     });
     return s.promesa;
   }
+  /* Muestra u oculta la capa según esté marcada y según el zoom (las que tienen minZoom solo se ven al acercar) */
+  function sincroniza(s) {
+    if (!s.layer) return;
+    var ver = s.quiere && (!s.def.minZoom || map.getZoom() >= s.def.minZoom);
+    if (ver && !map.hasLayer(s.layer)) s.layer.addTo(map);
+    if (!ver && map.hasLayer(s.layer)) map.removeLayer(s.layer);
+  }
+  /* Las líneas finas (ríos) se adelgazan cuando el mapa está lejos, para que no formen una mancha azul */
+  function factorLinea() { var z = map.getZoom(); return z >= 14 ? 1 : Math.max(0.3, 0.3 + 0.7 * (z - 10) / 4); }
+  function ajustaLineas(s) {
+    if (!s.layer || !s.def.linea) return;
+    var f = factorLinea();
+    (function rec(g) { g.eachLayer(function (l) {
+      if (l._w0 != null) l.setStyle({ weight: Math.max(0.6, l._w0 * f) }); else if (l.eachLayer) rec(l);
+    }); })(s.layer);
+  }
+  map.on("zoomend", function () { Object.keys(estado).forEach(function (k) { var s = estado[k]; if (s.def.minZoom) sincroniza(s); if (s.def.linea) ajustaLineas(s); }); });
   function encender(def, on, itemEl, check) {
     var s = estado[def.id];
-    if (!on) { if (s.layer) map.removeLayer(s.layer); return Promise.resolve(); }
+    s.quiere = on;
+    if (!on) { sincroniza(s); return Promise.resolve(); }
     return cargarCapa(def).then(function (st) {
       if (st.fallo) {
         check.checked = false; check.disabled = true; itemEl.classList.add("vacia");
         var pequeno = itemEl.querySelector("small"); if (pequeno) pequeno.textContent = "en preparación";
         return;
       }
-      if (check.checked) st.layer.addTo(map);
+      st.quiere = check.checked; sincroniza(st); ajustaLineas(st);
     });
+  }
+  /* Muestra pequeña para el menú: un cuadrito del color, una línea o el ícono real */
+  function crearMuestra(def, entrada) {
+    var m = entrada ? entrada.marcador : def.marcador;
+    if (m) {
+      var cont = el("span", { class: "muestra-ico" });
+      if (m.circulos) { var c0 = m.circulos[0], o = el("span", { class: "mk-c" }); o.style.width = o.style.height = "14px"; o.style.background = c0.fill; o.style.border = "1px solid #fff"; o.style.boxShadow = "0 0 0 1px " + c0.fill; cont.appendChild(o); }
+      else { var im = el("img", { src: m.svg, alt: "" }); cont.appendChild(im); }
+      return cont;
+    }
+    var e = entrada ? entrada.estilo : (def.estilo || {});
+    if (Array.isArray(e)) e = e[e.length - 1];
+    e = e || {};
+    var sw = el("span", { class: "muestra" });
+    if (def.linea) { sw.className = "muestra linea"; sw.style.borderTopColor = e.color || "#4D9BE8"; sw.style.borderTopWidth = Math.min(4, Math.max(2, (e.weight || 2) / 2)) + "px"; return sw; }
+    sw.style.borderColor = e.color || "#666";
+    var fondo = e.m || e.fillColor || "transparent";
+    if (e.patron) { sw.style.backgroundColor = fondo; sw.classList.add("rayado"); }
+    else sw.style.background = (e.fillOpacity || 0) > 0.05 ? fondo : "transparent";
+    return sw;
   }
 
   /* ---------------- Denuncias de la comunidad ---------------- */
@@ -212,17 +328,17 @@
         estado[def.id] = { def: def };
         if (def.sub) lista.appendChild(el("div", { class: "subtitulo", text: def.sub }));
         var chk = el("input", { type: "checkbox" });
-        var muestra = el("span", { class: "muestra" });
-        muestra.style.borderColor = (def.estilo || {}).color || "#666";
-        muestra.style.background = ((def.estilo || {}).fillOpacity > 0.15 && !def.icono) ? def.estilo.fillColor : "transparent";
+        var muestra = def.por ? el("span", { class: "muestra-vacia" }) : crearMuestra(def);
         var item = el("div", { class: "item" }, [el("label", {}, [chk, muestra, el("span", { text: def.nombre })]), el("small", {})]);
         chk.addEventListener("change", function () { encender(def, chk.checked, item, chk); });
         lista.appendChild(item);
-        if (def.colores) {
+        if (def.por || def.leyenda) {
           var ley = el("div", { class: "leyenda" });
-          Object.keys(def.colores.mapa).forEach(function (k) {
-            var sw = el("span", { class: "muestra" }); sw.style.background = def.colores.mapa[k]; sw.style.borderColor = def.colores.mapa[k];
-            ley.appendChild(el("span", { class: "ley-item" }, [sw, el("span", { text: k })]));
+          var visto = {};
+          var entradas = def.por ? Object.keys(def.por.mapa).map(function (k) { return def.por.mapa[k]; }) : def.leyenda;
+          entradas.forEach(function (ent) {
+            if (visto[ent.etiqueta]) return; visto[ent.etiqueta] = 1;
+            ley.appendChild(el("span", { class: "ley-item" }, [crearMuestra(def, ent), el("span", { text: ent.etiqueta })]));
           });
           lista.appendChild(ley);
         }

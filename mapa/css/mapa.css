@@ -123,3 +123,25 @@ details.grupo .nota{font-size:.78rem;color:var(--suave);margin:0 11px 6px}
   .ficha dl{font-size:.8rem;gap:1px 8px}
   .ficha img.foto{max-height:140px;object-fit:cover}
 }
+
+/* Íconos de QGIS de tamaño fijo (no cambian con el zoom) */
+.mk{position:absolute;left:0;top:0;transform:translate(-50%,-50%);pointer-events:auto}
+.mk img{display:block;max-width:none;height:auto}
+.mk-c{position:absolute;left:0;top:0;transform:translate(-50%,-50%);border-radius:50%;box-sizing:content-box}
+.mk-t{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font:700 13px/1 sans-serif}
+.mk{filter:drop-shadow(0 0 1px rgba(255,255,255,.9))}
+/* Etiquetas de texto (como en QGIS); solo se ven al acercar */
+.leaflet-tooltip.etq{background:none;border:0;box-shadow:none;padding:0;font-weight:600;white-space:nowrap;
+  text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 3px #fff,0 0 3px #fff}
+.leaflet-tooltip.etq::before{display:none}
+.leaflet-tooltip.etq-12,.leaflet-tooltip.etq-13,.leaflet-tooltip.etq-14{display:none}
+.zoom-12 .leaflet-tooltip.etq-12,.zoom-13 .leaflet-tooltip.etq-13,.zoom-14 .leaflet-tooltip.etq-14{display:block}
+/* Muestras del menú */
+.muestra.rayado{background-image:repeating-linear-gradient(45deg,rgba(0,0,0,.45) 0 1px,transparent 1px 4px)}
+.muestra.linea{height:0;border:0;border-top:2px solid;border-radius:0;width:18px}
+.muestra-ico{display:inline-flex;align-items:center;justify-content:center;width:22px;height:20px;flex:0 0 auto}
+.muestra-ico img{max-width:22px;max-height:20px}
+.muestra-ico .mk-c{position:static;transform:none}
+.muestra-vacia{display:none}
+.leyenda .muestra-ico{width:18px;height:14px}
+.leyenda .muestra-ico img{max-width:18px;max-height:14px}
