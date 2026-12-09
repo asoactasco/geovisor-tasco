@@ -30,6 +30,13 @@ window.CATEGORIAS = [
 ];
 
 window.SINONIMOS = {
+  /* --- Lista de la comunidad (tarjeta escrita a mano) --- */
+  "aguas turbias": ["contaminacion_agua"], "aguas contaminadas": ["contaminacion_agua"],
+  "bajas de ph": ["drenajes_acidos", "contaminacion_agua"], "ph bajo": ["drenajes_acidos", "contaminacion_agua"], "ph": ["drenajes_acidos", "contaminacion_agua"],
+  "metales pesados": ["contaminacion_agua", "drenajes_acidos"], "aguas con metales pesados": ["contaminacion_agua", "drenajes_acidos"],
+  "aguas acidas": ["drenajes_acidos"], "acida": ["drenajes_acidos", "suelo_acido"],
+  "no apta para consumo": ["contaminacion_agua"], "agua no apta": ["contaminacion_agua"], "no sirve para tomar": ["contaminacion_agua"],
+  "aguas podridas": ["contaminacion_agua"], "podrida": ["contaminacion_agua"], "aguas negras": ["contaminacion_agua"], "agua negra": ["contaminacion_agua"],
   "hueco": ["mineria_activa", "bocamina_huerfana", "bocamina_sin_cierre_adecuado"],
   "mina vieja": ["bocamina_huerfana"], "mina abandonada": ["bocamina_huerfana"], "abandonada": ["bocamina_huerfana"],
   "bocamina": ["mineria_activa", "bocamina_huerfana", "bocamina_sin_cierre_adecuado"],

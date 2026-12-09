@@ -8,15 +8,56 @@
       .replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
   }
 
+  /* ---- Búsqueda tolerante a errores de ortografía ----
+   * Quita tildes y mayúsculas, junta letras que suenan igual (b/v, s/c/z, ll/y, h muda, g/j, qu/k),
+   * ignora el plural y acepta diferencias pequeñas ("turbya", "derumbe", "vocamina"). */
+  var STOP = { de: 1, del: 1, la: 1, las: 1, el: 1, los: 1, en: 1, un: 1, una: 1, por: 1, con: 1, y: 1, o: 1, a: 1, al: 1, se: 1, que: 1, es: 1, hay: 1, mi: 1, su: 1, para: 1, no: 1, lo: 1, me: 1 };
+
+  function fon(w) {
+    w = norm(w).replace(/\s/g, "");
+    w = w.replace(/ch/g, "x").replace(/ll/g, "y").replace(/g([ei])/g, "j$1").replace(/gu([ei])/g, "g$1")
+      .replace(/qu/g, "k").replace(/c([ei])/g, "s$1").replace(/c/g, "k").replace(/z/g, "s")
+      .replace(/v/g, "b").replace(/h/g, "").replace(/w/g, "u").replace(/(.)\1+/g, "$1");
+    if (w.length > 3) w = w.replace(/e?s$/, "");
+    return w;
+  }
+  function lev(a, b, max) {
+    if (Math.abs(a.length - b.length) > max) return max + 1;
+    var prev = [], i, j;
+    for (j = 0; j <= b.length; j++) prev[j] = j;
+    for (i = 1; i <= a.length; i++) {
+      var cur = [i], menor = i;
+      for (j = 1; j <= b.length; j++) {
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (cur[j] < menor) menor = cur[j];
+      }
+      if (menor > max) return max + 1;
+      prev = cur;
+    }
+    return prev[b.length];
+  }
+  function parecidas(a, b) {
+    var fa = fon(a), fb = fon(b);
+    if (fa === fb) return true;
+    if (Math.min(fa.length, fb.length) >= 6 && (fa.indexOf(fb) === 0 || fb.indexOf(fa) === 0)) return true;   // palabra cortada: "contamin"
+    var m = Math.max(fa.length, fb.length), lim = m >= 8 ? 2 : (m >= 5 ? 1 : (m === 4 && fa[0] === fb[0] ? 1 : 0));   // palabras cortas: solo si empiezan igual
+    return lim > 0 && lev(fa, fb, lim) <= lim;
+  }
+  function palabras(t) { return norm(t).split(" ").filter(function (w) { return w && !STOP[w]; }); }
+
   /* Categorías que la búsqueda "adivina" por sinónimos o por el nombre de la categoría. */
   function categoriasDeBusqueda(q, SIN, CATS) {
-    var nq = " " + norm(q) + " ", out = new Set();
+    var qt = palabras(q), out = new Set();
+    if (!qt.length) return out;
     Object.keys(SIN || {}).forEach(function (k) {
-      if (nq.indexOf(" " + norm(k) + " ") !== -1) SIN[k].forEach(function (id) { out.add(id); });
+      var kt = palabras(k);
+      if (kt.length && kt.every(function (w) { return qt.some(function (x) { return parecidas(x, w); }); }))
+        SIN[k].forEach(function (id) { out.add(id); });
     });
     (CATS || []).forEach(function (c) {
-      var nn = norm(c.nombre);
-      nq.trim().split(" ").forEach(function (w) { if (w.length >= 5 && nn.indexOf(w) !== -1) out.add(c.id); });
+      palabras(c.nombre).forEach(function (w) {
+        if (w.length >= 5 && qt.some(function (x) { return parecidas(x, w); })) out.add(c.id);
+      });
     });
     return out;
   }
@@ -27,17 +68,19 @@
     var texto = norm([p.descripcion, p.tipos_texto, p.vereda, p.municipio, p.tipo_otro, p.titulo_asociado].join(" "));
     if (texto.indexOf(nq) !== -1) return true;
     if (cats && cats.size && (p.tipos || []).some(function (t) { return cats.has(t); })) return true;
-    var toks = nq.split(" ").filter(function (w) { return w.length >= 3; });
-    return toks.length > 0 && toks.every(function (w) { return texto.indexOf(w) !== -1; });
+    var qt = palabras(q).filter(function (w) { return w.length >= 2; });
+    if (!qt.length) return false;
+    var tt = texto.split(" ").filter(Boolean);
+    return qt.every(function (w) { return tt.some(function (x) { return parecidas(w, x); }); });
   }
 
-  /* Búsqueda por número de expediente / título / nombre en las propiedades de un título. */
+  /* Búsqueda por número de expediente / título / titular. Ignora espacios y guiones: "hdh 151" = "HDH-151". */
   function coincideTitulo(props, q) {
-    var nq = norm(q);
+    var nq = norm(q).replace(/\s/g, "");
     if (nq.length < 3 || !props) return false;
     return Object.keys(props).slice(0, 40).some(function (k) {
       var v = props[k];
-      return (typeof v === "string" || typeof v === "number") && norm(v).indexOf(nq) !== -1;
+      return (typeof v === "string" || typeof v === "number") && norm(v).replace(/\s/g, "").indexOf(nq) !== -1;
     });
   }
 
@@ -84,7 +127,7 @@
     return false;
   }
 
-  var API = { norm: norm, categoriasDeBusqueda: categoriasDeBusqueda, coincideReporte: coincideReporte,
+  var API = { norm: norm, parecidas: parecidas, categoriasDeBusqueda: categoriasDeBusqueda, coincideReporte: coincideReporte,
     coincideTitulo: coincideTitulo, distanciaM: distanciaM, formatoDist: formatoDist, urlSegura: urlSegura,
     rutaFotoSegura: rutaFotoSegura, iconoEsArchivo: iconoEsArchivo, tamanoIcono: tamanoIcono,
     puntoEnGeometria: puntoEnGeometria };
