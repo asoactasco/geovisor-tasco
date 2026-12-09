@@ -43,7 +43,7 @@ window.CAPAS = [
   { id: "nacederos", grupo: 1, nombre: "Nacederos", archivo: "data/capas/nacederos.geojson", encendida: true,
     marcador: { circulos: [{ d: 15, fill: "#61C5D7", borde: "#fff", bw: 0.8 }, { d: 7.6, fill: "#09D3D6" }], op: 0.7 },
     campos: [["municipio", "Municipio"]] },
-  { id: "rios", grupo: 1, nombre: "Ríos y quebradas", archivo: "data/cursos_agua.geojson", encendida: true, linea: true,
+  { id: "rios", grupo: 1, nombre: "Ríos y quebradas", archivo: "data/cursos_agua.geojson", encendida: false, linea: true,
     estilo: { fillOpacity: 0, lineCap: "butt" },
     por: { campo: "regla", mapa: {
       "1": { etiqueta: "Quebrada", estilo: { color: "#4D9BE8", weight: mm(0.76) } },
