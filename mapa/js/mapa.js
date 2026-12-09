@@ -318,7 +318,7 @@
     var cont = $("menu-capas");
     [1, 2, 3].forEach(function (g) {
       var G = window.GRUPOS[g];
-      var det = el("details", { class: "grupo" }); det.open = (g !== 2);
+      var det = el("details", { class: "grupo" }); det.open = (g === 1);
       det.appendChild(el("summary", { text: G.nombre }));
       det.appendChild(el("p", { class: "nota", text: G.nota }));
       var lista = el("div", { class: "lista" });
