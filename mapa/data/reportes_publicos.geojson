@@ -40,6 +40,29 @@
    "geometry": {
     "type": "Point",
     "coordinates": [
+     -72.742,
+     5.878
+    ]
+   },
+   "properties": {
+    "id": "R-bfe08702a8",
+    "ubicacion": "exacta",
+    "municipio": "Tasco",
+    "vereda": "[dato omitido] Arriba / [dato omitido] [dato omitido] [dato omitido]",
+    "tipos": [
+     "contaminacion_agua"
+    ],
+    "tipos_texto": "Contaminación visible del agua (color, sedimento, olor)",
+    "fecha": "2026-03-12",
+    "descripcion": "El agua de la [dato omitido] se ve contaminada porque en la parte superior hay presencia de varias bocaminas ilegales.",
+    "notificado": "No"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
      -72.7151,
      5.8401
     ]
