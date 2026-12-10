@@ -6,6 +6,40 @@
    "geometry": {
     "type": "Point",
     "coordinates": [
+     -70.7313,
+     7.2436
+    ]
+   },
+   "properties": {
+    "id": "R-3e7ca502bd",
+    "ubicacion": "exacta",
+    "municipio": "Tasco",
+    "vereda": "Santa Barbara",
+    "tipos": [
+     "bocamina_sin_cierre_adecuado",
+     "secamiento_nacimiento",
+     "drenajes_acidos",
+     "suelo_acido"
+    ],
+    "tipos_texto": "Bocamina sin cierre adecuado, Secamiento de nacimiento o fuente de agua, Drenajes ácidos, Suelos ácidos",
+    "fecha": "2013-11-07",
+    "descripcion": "Aguas ácidas con metales por ejemplo camio plomo cianuro y sulfuros",
+    "notificado": "Sí",
+    "entidades": [
+     "Corpoboyacá",
+     "Alcaldía municipal",
+     "Personería municipal"
+    ],
+    "respuesta": "No hubo ninguna respuesta",
+    "ph": 2.85,
+    "conductividad_us": 538.0
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
      -72.7414,
      5.8816
     ]
